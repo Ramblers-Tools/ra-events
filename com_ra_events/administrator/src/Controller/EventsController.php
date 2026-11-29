@@ -9,6 +9,7 @@
  * 05/10/25 CB show home group
  * 23/10/25 CB implement delete
  * 16/11/26 CB add amount_paid to showBookings, change extract to CSV download
+ * 29/11/26 CB publish: checkToken, core.edit.state, integer ids
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\Controller;
@@ -51,28 +52,18 @@ class EventsController extends AdminController {
     }
 
     private function changeState($id, $new) {
-        $sql = 'SELECT event_date, title, state FROM #__ra_events WHERE id=';
-        $event = $this->toolsHelper->getItem($sql . $id);
-        $message = 'Event "' . $event->event_date . '/' . $event->title . '" ';
-//        if ($event->state == $new) {
-//            $message .= 'is already in state ' . $new;
-//        } else {
-//            $sql = 'UPDATE #__ra_events SET state=' . $new . ' WHERE id=' . $id;
-//            $message .= ( $new == 1 ? ' Published' : ' Unpublished');
-//            Factory::getApplication()->enqueueMessage($sql, 'info');
-//            //$this->toolsHelper->executeCommand($sql);
-//        }
-//        Factory::getApplication()->enqueueMessage($message, 'info');
-        if ($event->state == 0) {
-            $message .= ' Published';
-            $new_state = 1;
-        } else {
-            $message .= ' Unpublished';
-            $new_state = 0;
+        $sql = 'SELECT event_date, title, state FROM #__ra_events WHERE id=' . (int) $id;
+        $event = $this->toolsHelper->getItem($sql);
+        if (is_null($event)) {
+            return 'Event ' . (int) $id . ' not found';
         }
-        $sql = 'UPDATE #__ra_events SET state=' . $new_state . ' WHERE id=' . $id;
-        Factory::getApplication()->enqueueMessage($message, 'info');
+        $message = 'Event "' . $event->event_date . '/' . $event->title . '" ';
+        if ((int) $event->state === $new) {
+            return $message . 'is already ' . ($new == 1 ? 'published' : 'unpublished');
+        }
+        $sql = 'UPDATE #__ra_events SET state=' . $new . ' WHERE id=' . (int) $id;
         $this->toolsHelper->executeCommand($sql);
+        return $message . ($new == 1 ? 'Published' : 'Unpublished');
     }
 
     public function delete() {
@@ -146,27 +137,30 @@ class EventsController extends AdminController {
     }
 
     public function publish() {
-        $primary_keys = $this->input->post->get('cid', array(), 'array');
+        $this->checkToken();
+        if (!$this->app->getIdentity()->authorise('core.edit.state', 'com_ra_events')) {
+            throw new \Exception(Text::_('JLIB_APPLICATION_ERROR_EDITSTATE_NOT_PERMITTED'), 403);
+        }
+        $primary_keys = ArrayHelper::toInteger($this->input->post->get('cid', array(), 'array'));
 
         switch ($this->task) {
             case 'publish':
-                $from = 0;
                 $to = 1;
                 break;
             case 'unpublish':
-                $from = 1;
                 $to = 0;
                 break;
             default;
                 Factory::getApplication()->enqueueMessage($this->task . ' not recognised', 'warning');
                 return;
         }
-//        Factory::getApplication()->enqueueMessage($this->task . ", from $from to $to ", 'warning');
         foreach ($primary_keys as $id) {
-            $message = $this->changeState($id, $from, $to);
-            Factory::getApplication()->enqueueMessage($message, 'info');
+            if ($id > 0) {
+                $message = $this->changeState($id, $to);
+                Factory::getApplication()->enqueueMessage($message, 'info');
+            }
         }
-        $this->setRedirect('index.php?option=com_ra_events&iew=events');
+        $this->setRedirect('index.php?option=com_ra_events&view=events');
     }
 
     public function showBookings() {

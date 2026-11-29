@@ -6,20 +6,20 @@
  * 10/09/25 CB Help
  * 03/08/26 CB change "Cancel" to "Delete"
  * 16/11/26 CB hide menu sidebar
+ * 29/11/26 CB prepare for Joomla 6 by removing references to SidebarHelper
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\View\Bookings;
 
 // No direct access
 defined('_JEXEC') or die;
+
 use \Joomla\CMS\Factory;
 use \Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use \Joomla\CMS\Toolbar\Toolbar;
 use \Joomla\CMS\Toolbar\ToolbarHelper;
 use \Joomla\CMS\Language\Text;
 use \Joomla\Component\Content\Administrator\Extension\ContentComponent;
-use \Joomla\CMS\Form\Form;
-use \Joomla\CMS\HTML\Helpers\Sidebar;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
@@ -56,7 +56,6 @@ class HtmlView extends BaseHtmlView {
 
         $this->addToolbar();
 
-        $this->sidebar = Sidebar::render();
         parent::display($tpl);
     }
 
@@ -69,7 +68,7 @@ class HtmlView extends BaseHtmlView {
      */
     protected function addToolbar() {
         // Suppress menu side panel
-        Factory::getApplication()->input->set('hidemainmenu', true);        
+        Factory::getApplication()->input->set('hidemainmenu', true);
         $state = $this->get('State');
         $canDo = ToolsHelper::getActions();
 
@@ -130,11 +129,6 @@ class HtmlView extends BaseHtmlView {
         ToolbarHelper::cancel('bookings.cancel', 'Return to Dashboard');
         $help_url = 'https://docs.stokeandnewcastleramblers.org.uk/ramblers-components.html?view=article&id=514:com-3-6-1&catid=33';
         ToolbarHelper::help('', false, $help_url);
-        //       if ($canDo->get('core.admin')) {
-        //           $toolbar->preferences('com_ra_events');
-        //       }
-        // Set sidebar action
-        Sidebar::setAction('index.php?option=com_ra_events&view=bookings');
     }
 
     /**

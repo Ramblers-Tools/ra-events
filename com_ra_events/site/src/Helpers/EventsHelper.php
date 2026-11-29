@@ -2,11 +2,7 @@
 
 /**
  * Contains functions used in the back end and the front end
- * @version    2.5.0
- * @component  com_ra_events
- * @author     Charlie Bigley <webmaster@bigley.me.uk>
- * @copyright  2023 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
+
  * 18/06/25 CB created
  * 28/08/25 CB use apisites from tools, not events
  * 09/09/25 CB deleted function notifyOrganiser
@@ -20,6 +16,7 @@
  * 09/03/26 CB add function createLog (calls ToolsHelper->createLog)
  * 06/04/26 CB registerEmails
  * 03/08/26 CB get website_base from com_ra_tools, not com_ra_events
+ * 29/11/26 CB dumpShared: Super Users only
  */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -116,8 +113,12 @@ class EventsHelper {
 
     public function dumpShared($api_site_id, $events) {
 // Invoked from ApisitesController.refresh
+        // Dumps raw data from the remote site, so only for Super Users
+        if (!$this->toolsHelper->isSuperuser()) {
+            throw new \RuntimeException('Dump of Shared events is only available to Super Users', 403);
+        }
         echo '<h2>Dump of Shared events</h2>';
-        $sql = 'SELECT * FROM #__ra_api_sites WHERE id=' . $api_site_id;
+        $sql = 'SELECT * FROM #__ra_api_sites WHERE id=' . (int) $api_site_id;
 
         $site = $this->toolsHelper->getItem($sql);
         $website = $site->url;

@@ -1,15 +1,12 @@
 <?php
 
 /**
- * @version    2.2.3
- * @package    com_ra_events
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2025 Charlie Bigley
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 17/03/25 CB if creating confirmed booking, set confirmed date
  * 23/03/25 CB set email to lower case
  * 15/09/25 CB correct creation of Profiles
  * 19/09/25 CB Default groups_to_follow
+ * 29/22/26 CB delete groups_to_follow
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\Table;
@@ -192,10 +189,6 @@ class ProfileTable extends Table implements VersionableTableInterface, TaggableT
         if ($this->preferred_name == '') {
             $this->generatePreferred();
         }
-//        // Default groups_to_follow
-//        if ($this->groups_to_follow == '') {
-//            $this->groups_to_follow = $this->home_group;
-//        }
         if ($this->id == 0) {
             if (JDEBUG) {
                 echo "Creating user: id=$this->id<br>";
@@ -378,7 +371,6 @@ class ProfileTable extends Table implements VersionableTableInterface, TaggableT
         $query = $db->getQuery(true);
 
         $query->set("home_group = " . $db->quote($this->home_group))
-                ->set("groups_to_follow = " . $db->quote($this->home_group))
                 ->set("preferred_name = " . $db->quote($this->preferred_name))
         ;
         if (is_null($current_user)) {

@@ -19,7 +19,9 @@
  * 03/08/26 CB use ToolsHelper to encode token
  * 15/11/26 RH booking counts no longer require a published event; no new bookings on one awaiting review
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
- *  16/11/26 CB change extract to CSV download
+ * 16/11/26 CB change extract to CSV download
+ * 29/11/26 CB remove diagnostic displays
+ * 29/11/26 CB canManageBooking, iconTaskButton (POST form with token)
 */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -28,6 +30,8 @@ use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use \Joomla\CMS\Helper\ContentHelper;
 use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\CMS\Router\Route;
+use Joomla\CMS\Session\Session;
 use Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsTable;
@@ -177,6 +181,79 @@ class BookingHelper {
         }
 
         return $item;
+    }
+
+    /**
+     * The event organiser (the user linked to the event's contact) or anyone with
+     * core.edit on com_ra_events may manage the bookings for an event
+     */
+    public function canManageEvent($event_id) {
+        if ($this->current_user_id == 0) {
+            return false;
+        }
+        if (ContentHelper::getActions('com_ra_events')->get('core.edit')) {
+            return true;
+        }
+        $sql = 'SELECT c.user_id FROM #__ra_events AS e ';
+        $sql .= 'INNER JOIN #__contact_details AS c ON c.id = e.contact_id ';
+        $sql .= 'WHERE e.id=' . (int) $event_id;
+        $organiser = (int) $this->toolsHelper->getValue($sql);
+        return ($organiser > 0) && ($organiser === (int) $this->current_user_id);
+    }
+
+    /**
+     * Returns the booking (id, event_id, user_id, state) if the current user may manage it,
+     * otherwise throws a 403
+     */
+    public function requireManageBooking($id) {
+        $sql = 'SELECT id, event_id, user_id, state FROM #__ra_bookings WHERE id=' . (int) $id;
+        $booking = $this->toolsHelper->getItem($sql);
+        if (is_null($booking)) {
+            throw new \Exception('Booking not found', 404);
+        }
+        if (!$this->canManageEvent($booking->event_id)) {
+            throw new \Exception('You are not authorised to manage this booking', 403);
+        }
+        return $booking;
+    }
+
+    /**
+     * Icon button that submits a POST form, with the form token, to a com_ra_events task
+     * (equivalent of ToolsHelper::buildTaskButton, but keeping the ra-icon-btn style)
+     */
+    public function iconTaskButton($task, array $params, $icon, $title, $colour, $confirmMessage = '') {
+        $e = static function ($value) {
+            return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+        };
+        $out = '<form action="' . $e(Route::_('index.php?option=com_ra_events')) . '" method="post" class="d-inline"';
+        if ($confirmMessage !== '') {
+            $out .= ' onsubmit="return confirm(' . $e(json_encode($confirmMessage)) . ');"';
+        }
+        $out .= '>';
+        $out .= '<input type="hidden" name="task" value="' . $e($task) . '">';
+        foreach ($params as $name => $value) {
+            $out .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+        }
+        $out .= '<input type="hidden" name="' . Session::getFormToken() . '" value="1">';
+        $out .= '<button type="submit" class="ra-icon-btn ' . $e($colour) . '" title="' . $e($title) . '">';
+        $out .= '<span class="' . $e($icon) . '" aria-hidden="true"></span></button>';
+        $out .= '</form>';
+        return $out;
+    }
+
+    /**
+     * Confirm and Cancel buttons for a booking on the waiting list (POST with token)
+     * Used by BookingController::showBookings and Booking_reportsController::waitingList
+     */
+    public function waitlistButtons($row, $menu_id, $overCapacity) {
+        $post = ['id' => $row->id, 'Itemid' => $menu_id];
+        $confirm = '';
+        if ($overCapacity) {
+            $confirm = 'Confirming this booking will take the event over its maximum allocated spaces. Continue?';
+        }
+        $actions = $this->iconTaskButton('booking.confirmBooking', $post, 'icon-ok', 'Confirm booking', 'ra-green', $confirm);
+        $actions .= $this->iconTaskButton('booking.cancelBooking', $post, 'icon-trash', 'Cancel booking', 'ra-red', 'Are you sure you want to cancel this booking?');
+        return $actions;
     }
 
     public function cancelBooking($id, $user_id) {
@@ -639,9 +716,10 @@ class BookingHelper {
         $token = $this->encode($event_id, $user_id, 1);
 //    $toolsHelper = new ToolsHelper;
 //        $token = $toolsHelper->encodeToken($user_id, 1, $event_id, 0);
-        echo "generateInvitation: event is $event_id, user is $user_id<br>";
+        if (JDEBUG) {
+            echo "generateInvitation: event is $event_id, user is $user_id<br>";
 //        echo "generateInvitation: token is $token<br>";
-
+    }
         $sql = 'SELECT COUNT(id) FROM #__ra_profiles WHERE id=' . $user_id;
         if ($this->toolsHelper->getValue($sql) == 0) {
             Factory::getApplication()->enqueueMessage('No profile found for ' . $user_id, 'error');
@@ -656,9 +734,13 @@ class BookingHelper {
         }
         $target = 'index.php?option=com_ra_events&task=booking.processEmail&token=' . $token;
         $sql = 'SELECT title FROM #__ra_events WHERE id=' . $event_id;
-        echo "generateInvitation: target is $target<br>";
+        if (JDEBUG) {
+           echo "generateInvitation: target is $target<br>";
+        }
         $title = $this->toolsHelper->getValue($sql);
-        echo "generateInvitation: title is $title<br>";
+        if (JDEBUG) {
+            echo "generateInvitation: title is $title<br>";
+        }
         $params = ComponentHelper::getParams('com_ra_tools');
         $website_base = rtrim($params->get('website'), '/') . '/';
         return $this->toolsHelper->buildLink($website_base . $target, 'Book place on ' . $title);

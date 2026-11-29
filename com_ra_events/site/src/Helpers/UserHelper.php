@@ -1,17 +1,13 @@
 <?php
 
 /**
- * @version     4.0.11
- * @package     com_ra_tools
- * @copyright   Copyright (C) 2020. All rights reserved.
- * @license     GNU General Public License version 2 or later; see LICENSE.txt
- * @author      Charlie Bigley <webmaster@bigley.me.uk> - https://www.developer-url.com
  * Invoked from controllers/dataload to import Users, will be passed 3 parameters:
  *  event_id, processing and filename
  * Processing: 0 = report only
  *             1 = Update database
  *
  * 25/03/25 CB Created from com ra_mailman
+ * 29/22/26 CB remove groups_to_follow
  */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -106,7 +102,6 @@ class UserHelper {
         $query->insert($db->quoteName('#__ra_profiles'))
                 ->set('id =' . $db->quote($this->user_id))
                 ->set('home_group =' . $db->quote($this->group_code))
-                ->set('groups_to_follow  =' . $db->quote($this->group_code))
                 ->set('preferred_name =' . $db->quote($this->name))
                 ->set('created =' . $db->quote($date))
                 ->set('created_by =' . $db->quote($user->id))
@@ -124,7 +119,6 @@ class UserHelper {
         // Prepare the insert query.
         $query->set('id =' . $db->quote($user_id))
                 ->set('home_group =' . $db->quote($group_code))
-                ->set('groups_to_follow  =' . $db->quote($group_code))
                 ->set('preferred_name =' . $db->quote($this->name))
         ;
 //      Check that record not already present
@@ -154,7 +148,6 @@ class UserHelper {
         $data = array(
             'id' => $user_id,
             'home_group' => $db->quote($group_code),
-            'groups_to_follow' => $db->quote($group_code),
             'preferred_name' => $db->quote($this->name),
         );
         $table = Table::getInstance('Profile', 'Table');

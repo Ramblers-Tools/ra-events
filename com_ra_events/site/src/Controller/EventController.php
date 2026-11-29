@@ -11,8 +11,7 @@
  * 02/03/26 CB use preferred_name in reports, not name
  * 17/06/26 CB include booked date in the CSV output
  * 09/11/26 CB Allow callback to booking reports
- * 16/11/26 CB replaced bookingReports with booking_reports.showMenu, change extract to CSV 
- */
+ * 16/11/26 CB replaced bookingReports with booking_reports.showMenu, change extract to CSV
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -95,9 +94,9 @@ class EventController extends BaseController {
 
         $this->app->setHeader('Content-Type', 'text/csv; charset=utf-8', true);
         $this->app->setHeader(
-            'Content-Disposition',
-            'attachment; filename="bookings_' . date('Y-m-d_H-i-s') . '.csv"',
-            true
+                'Content-Disposition',
+                'attachment; filename="bookings_' . date('Y-m-d_H-i-s') . '.csv"',
+                true
         );
         $this->app->sendHeaders();
         echo $csvData;

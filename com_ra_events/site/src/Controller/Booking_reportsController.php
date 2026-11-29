@@ -4,6 +4,7 @@
  * 05/11/26 CB created
  * 09/11/26 CB byBookingDate, histogram reports
  * 16/11/26 CB change extract to CSV download
+ * 29/11/26 CB waitingList: Confirm/Cancel as POST with token, organiser or editor only
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -640,6 +641,10 @@ class Booking_reportsController extends FormController {
         $this->showEventDetails($event);
 // Following code copied from BookingCotroller.showBookings
 // Should be a shared function in BookingsHelper
+        $canEdit = $this->bookingHelper->canManageEvent($event_id);
+        $menu_id = $this->app->input->getInt('Itemid', 0);
+        $sql = 'SELECT SUM(num_places) FROM #__ra_bookings WHERE state IN (0,1) AND event_id=' . (int) $event_id;
+        $active_places = (int) $this->toolsHelper->getValue($sql);
         $sql = 'SELECT b.id, b.user_id, b.created, b.num_places, p.preferred_name ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_profiles AS p ON p.id = b.user_id ';
@@ -660,19 +665,8 @@ class Booking_reportsController extends FormController {
                 $table->add_item(HTMLHelper::_('date', $row->created, 'd M y H:i'));
                 $table->add_item($row->num_places);
                 if ($canEdit) {
-                    $confirm_target = 'index.php?option=com_ra_events&task=booking.confirmBooking&event_id=' . $event_id;
-                    $confirm_target .= '&Itemid=' . $menu_id . '&id=' . $row->id;
-                    if (($confirmed_places + $provisional_places + $row->num_places) > $item->max_bookings) {
-                        $class = ToolsHelper::lookupColourCode('darkgreen', 'B');
-                        $message = 'Confirming this booking will take the event over its maximum allocated spaces. Continue?';
-                        $actions = '<a class="' . $class . '" href="' . $confirm_target . '" ';
-                        $actions .= 'onclick="return confirm(\'' . $message . '\');" target="_self">Confirm Booking</a>';
-                    } else {
-                        $actions = $this->toolsHelper->buildButton($confirm_target, 'Confirm Booking', False, 'darkgreen');
-                    }
-                    $cancel_target = 'index.php?option=com_ra_events&task=booking.cancelBooking&event_id=' . $event_id;
-                    $cancel_target .= '&Itemid=' . $menu_id . '&id=' . $row->id . '&user_id=' . $row->user_id;
-                    $actions .= $this->iconButton($cancel_target, 'icon-trash', 'Cancel booking', 'ra-red', 'Are you sure you want to cancel this booking?');
+                    $actions = $this->bookingHelper->waitlistButtons($row, $menu_id,
+                            ($active_places + $row->num_places) > $event->max_bookings);
                     $table->add_item($actions);
                 }
                 $table->generate_line();

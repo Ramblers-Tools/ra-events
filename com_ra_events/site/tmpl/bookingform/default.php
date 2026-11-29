@@ -1,16 +1,12 @@
 <?php
 /**
- * @version    2.4.3
- * @package    com_ra_events
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2025 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 03/05/25 CB show name larger
  * 08/05/25 CB give error 404 if not logged in
  * 25/07/25 CB regenerated to allow both Add and Update
  * 11/09/25 CB Allow anyone to make a booking if they are logged in
  * 22/09/25 CB show fields custom1 and custom2
  * 28/09/25 CB show Terms
+ * 23/11/26 CB change label of guest_count dropdown
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -115,7 +111,7 @@ echo $this->intro;
                 $existingGuestCount = count($existingGuests);
                 ?>
                 <div class="control-group">
-                    <div class="control-label"><label for="guest_count">Number of guests</label></div>
+                    <div class="control-label"><label for="guest_count">Number of additional guests (excluding you)</label></div>
                     <div class="controls">
                         <select name="guest_count" id="guest_count">
                             <?php for ($i = 0; $i <= $guestCap; $i++): ?>

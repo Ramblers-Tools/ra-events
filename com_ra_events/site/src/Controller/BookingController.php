@@ -18,6 +18,7 @@
  * 16/06/26 CB correction for showBookings
  * 03/08/26 CB use ToolsHelper to decode token
  * 16/11/26 CB added amount_paid to booking table display
+ * 29/11/26 CB cancel/confirm/resend/markPaid/markUnpaid: POST with token, organiser or editor only
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -70,29 +71,17 @@ class BookingController extends FormController {
     }
 
     public function cancelBooking() {
-        $id = $this->app->input->getInt('id', '0');
-        $menu_id = $this->app->input->getInt('Itemid', '0');
-        $event_id = $this->app->input->getInt('event_id', '0');
-
-        $user_id = $this->app->input->getInt('user_id', '0');
-        $this->bookingHelper->cancelBooking($id, $user_id);
-
-        $target = 'index.php?option=com_ra_events&task=booking.showBookings&event_id=';
-        $target .= $event_id . '&Itemid=' . $menu_id;
-        $this->setRedirect(Route::_($target, false));
-        $this->redirect();
+        $this->checkToken('post');
+        $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
+        $this->bookingHelper->cancelBooking($booking->id, $booking->user_id);
+        $this->returnToBookings($booking->event_id);
     }
 
     public function confirmBooking() {
-        $id = $this->app->input->getInt('id', '0');
-        $menu_id = $this->app->input->getInt('Itemid', '0');
-        $event_id = $this->app->input->getInt('event_id', '0');
-        $this->bookingHelper->confirmBooking($id);
-
-        $target = 'index.php?option=com_ra_events&task=booking.showBookings&event_id=';
-        $target .= $event_id . '&Itemid=' . $menu_id;
-        $this->setRedirect(Route::_($target, false));
-        $this->redirect();
+        $this->checkToken('post');
+        $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
+        $this->bookingHelper->confirmBooking($booking->id);
+        $this->returnToBookings($booking->event_id);
     }
 
     public function joinWaitlist() {
@@ -117,25 +106,25 @@ class BookingController extends FormController {
     }
 
     public function markPaid() {
-        $id = $this->app->input->getInt('id', '0');
-        $menu_id = $this->app->input->getInt('Itemid', '0');
-        $event_id = $this->app->input->getInt('event_id', '0');
-        $this->bookingHelper->markPaid($id);
-
-        $target = 'index.php?option=com_ra_events&task=booking.showBookings&event_id=';
-        $target .= $event_id . '&Itemid=' . $menu_id;
-        $this->setRedirect(Route::_($target, false));
-        $this->redirect();
+        $this->checkToken('post');
+        $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
+        $this->bookingHelper->markPaid($booking->id);   // also checks manage.payments
+        $this->returnToBookings($booking->event_id);
     }
 
     public function markUnpaid() {
-        $id = $this->app->input->getInt('id', '0');
-        $menu_id = $this->app->input->getInt('Itemid', '0');
-        $event_id = $this->app->input->getInt('event_id', '0');
-        $this->bookingHelper->markUnpaid($id);
+        $this->checkToken('post');
+        $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
+        $this->bookingHelper->markUnpaid($booking->id);   // also checks manage.payments
+        $this->returnToBookings($booking->event_id);
+    }
 
+    /**
+     * Redirect back to the list of bookings for the event (Itemid as posted)
+     */
+    private function returnToBookings($event_id) {
         $target = 'index.php?option=com_ra_events&task=booking.showBookings&event_id=';
-        $target .= $event_id . '&Itemid=' . $menu_id;
+        $target .= (int) $event_id . '&Itemid=' . $this->input->getInt('Itemid', 0);
         $this->setRedirect(Route::_($target, false));
         $this->redirect();
     }
@@ -339,18 +328,11 @@ class BookingController extends FormController {
     }
 
     public function resendConfirmation() {
-        $id = $this->app->input->getInt('id', '0');
-        $event_id = $this->app->input->getInt('event_id', '0');
-        $menu_id = $this->app->input->getInt('Itemid', '0');
-        if (($id == 0) || ($event_id == 0)) {
-            Factory::getApplication()->enqueueMessage('Invalid booking id or event id', 'error');
-        } else {
-            $this->bookingHelper->sendAcknowledgement($id, 1);
-            Factory::getApplication()->enqueueMessage('Confirmation resent', 'info');
-        }
-        $target = 'index.php?option=com_ra_events&task=booking.showBookings&event_id=' . $event_id;
-        $target .= '&Itemid=' . $menu_id;
-        $this->setRedirect($target);
+        $this->checkToken('post');
+        $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
+        $this->bookingHelper->sendAcknowledgement($booking->id, 1);
+        Factory::getApplication()->enqueueMessage('Confirmation resent', 'info');
+        $this->returnToBookings($booking->event_id);
     }
 
     public function selectUsers() {
@@ -450,7 +432,6 @@ class BookingController extends FormController {
 //            throw new \Exception('This function only available to the event organiser', 403);
 //        }
         $target_email = 'index.php?option=com_ra_tools&task=system.eventAttendees&id=';
-        $target_resend = 'index.php?option=com_ra_events&task=booking.resendConfirmation&id=';
 
         $table = new ToolsTable;
         $header = 'Status, Name, Places, Guest ';
@@ -606,29 +587,21 @@ class BookingController extends FormController {
                 $target = $target_edit . '&event_id=' . $row->event_id . '&user_id=' . $row->user_id;
                 $target .= '&id=' . $row->id;
                 $actions = $this->iconButton($target, 'icon-pencil-2', 'Edit booking', 'ra-dark');
-                $target = $target_resend . '&event_id=' . $row->event_id . '&menu_id=' . $row->user_id;
-                $target .= '&id=' . $row->id;
+                $post = ['id' => $row->id, 'Itemid' => $menu_id];
                 if ($row->state == 0) {
-                    $actions .= $this->iconButton($target, 'icon-envelope', 'Resend acknowledgement', 'ra-orange');
-                    $confirm_target = 'index.php?option=com_ra_events&task=booking.confirmBooking&event_id=' . $row->event_id;
-                    $confirm_target .= '&Itemid=' . $menu_id . '&id=' . $row->id;
-                    $actions .= $this->iconButton($confirm_target, 'icon-ok', 'Confirm booking', 'ra-green');
+                    $actions .= $this->bookingHelper->iconTaskButton('booking.resendConfirmation', $post, 'icon-envelope', 'Resend acknowledgement', 'ra-orange');
+                    $actions .= $this->bookingHelper->iconTaskButton('booking.confirmBooking', $post, 'icon-ok', 'Confirm booking', 'ra-green');
                 } elseif ($row->state == 1) {
-                    $actions .= $this->iconButton($target, 'icon-envelope', 'Resend confirmation', 'ra-orange');
+                    $actions .= $this->bookingHelper->iconTaskButton('booking.resendConfirmation', $post, 'icon-envelope', 'Resend confirmation', 'ra-orange');
                     if ($item->requires_payment && $canManagePayments) {
-                        $paid_task = $row->is_paid ? 'markUnpaid' : 'markPaid';
-                        $paid_target = 'index.php?option=com_ra_events&task=booking.' . $paid_task;
-                        $paid_target .= '&event_id=' . $row->event_id . '&Itemid=' . $menu_id . '&id=' . $row->id;
-                        $paid_icon = 'icon-cart';
+                        $paid_task = $row->is_paid ? 'booking.markUnpaid' : 'booking.markPaid';
                         $paid_label = $row->is_paid ? 'Mark as unpaid' : 'Mark as paid';
                         $paid_colour = $row->is_paid ? 'ra-orange ra-strike' : 'ra-green';
-                        $actions .= $this->iconButton($paid_target, $paid_icon, $paid_label, $paid_colour);
+                        $actions .= $this->bookingHelper->iconTaskButton($paid_task, $post, 'icon-cart', $paid_label, $paid_colour);
                     }
                 }
                 if ($row->state == 0 || $row->state == 1 || $row->state == -1) {
-                    $cancel_target = 'index.php?option=com_ra_events&task=booking.cancelBooking&event_id=' . $row->event_id;
-                    $cancel_target .= '&Itemid=' . $menu_id . '&id=' . $row->id . '&user_id=' . $row->user_id;
-                    $actions .= $this->iconButton($cancel_target, 'icon-trash', 'Cancel booking', 'ra-red', 'Are you sure you want to cancel this booking?');
+                    $actions .= $this->bookingHelper->iconTaskButton('booking.cancelBooking', $post, 'icon-trash', 'Cancel booking', 'ra-red', 'Are you sure you want to cancel this booking?');
                 }
                 $table->add_item($actions);
             }
@@ -690,19 +663,8 @@ class BookingController extends FormController {
                 $table->add_item(HTMLHelper::_('date', $row->created, 'd M y H:i'));
                 $table->add_item($row->num_places);
                 if ($canEdit) {
-                    $confirm_target = 'index.php?option=com_ra_events&task=booking.confirmBooking&event_id=' . $event_id;
-                    $confirm_target .= '&Itemid=' . $menu_id . '&id=' . $row->id;
-                    if (($confirmed_places + $provisional_places + $row->num_places) > $item->max_bookings) {
-                        $class = ToolsHelper::lookupColourCode('darkgreen', 'B');
-                        $message = 'Confirming this booking will take the event over its maximum allocated spaces. Continue?';
-                        $actions = '<a class="' . $class . '" href="' . $confirm_target . '" ';
-                        $actions .= 'onclick="return confirm(\'' . $message . '\');" target="_self">Confirm Booking</a>';
-                    } else {
-                        $actions = $this->toolsHelper->buildButton($confirm_target, 'Confirm Booking', False, 'darkgreen');
-                    }
-                    $cancel_target = 'index.php?option=com_ra_events&task=booking.cancelBooking&event_id=' . $event_id;
-                    $cancel_target .= '&Itemid=' . $menu_id . '&id=' . $row->id . '&user_id=' . $row->user_id;
-                    $actions .= $this->iconButton($cancel_target, 'icon-trash', 'Cancel booking', 'ra-red', 'Are you sure you want to cancel this booking?');
+                    $actions = $this->bookingHelper->waitlistButtons($row, $menu_id,
+                            ($confirmed_places + $provisional_places + $row->num_places) > $item->max_bookings);
                     $table->add_item($actions);
                 }
                 $table->generate_line();
