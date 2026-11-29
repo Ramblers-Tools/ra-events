@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <form addfieldprefix="Ramblers\Component\Ra_tools\Site\Field">
-  <fieldset addruleprefix="Ramblers\Component\Ra_tools\Site\Rule">
+<fieldset addruleprefix="Ramblers\Component\Ra_tools\Administrator\Rule">
     <field name="id" 
            type="text" 
            label="ID"
