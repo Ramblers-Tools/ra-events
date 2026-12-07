@@ -18,6 +18,7 @@ use \Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use \Joomla\CMS\Toolbar\Toolbar;
 use \Joomla\CMS\Toolbar\ToolbarHelper;
 use \Joomla\Component\Content\Administrator\Extension\ContentComponent;
+use Ramblers\Component\Ra_events\Administrator\Helper\ProfileAccessHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
@@ -42,6 +43,9 @@ class HtmlView extends BaseHtmlView {
      * @throws Exception
      */
     public function display($tpl = null) {
+        if (!ProfileAccessHelper::canManageProfiles()) {
+            throw new \Exception(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+        }
         $this->state = $this->get('State');
         $this->items = $this->get('Items');
         $this->pagination = $this->get('Pagination');

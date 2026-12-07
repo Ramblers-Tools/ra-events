@@ -10,6 +10,7 @@
     <authorUrl>https://ramblers.tools</authorUrl>
     <version>2.20.0</version>
     <description>Installs the RA Events component, sidebar module, webservices plugin and batch-processing CLI plugin for Ramblers groups</description>
+    <scriptfile>script.php</scriptfile>
     <changelogurl>https://raw.githubusercontent.com/Ramblers-Tools/ra-events/main/changelog.xml</changelogurl>
     <files folder="packages">
         <file type="component" id="com_ra_events">com_ra_events.zip</file>

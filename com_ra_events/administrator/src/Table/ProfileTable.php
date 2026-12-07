@@ -7,6 +7,7 @@
  * 15/09/25 CB correct creation of Profiles
  * 19/09/25 CB Default groups_to_follow
  * 29/22/26 CB delete groups_to_follow
+ * 07/12/26 CB store no longer creates Users: see ProfileModel::save (com_ra_tools PersonHelper)
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\Table;
@@ -19,7 +20,6 @@ use \Joomla\CMS\Factory;
 use \Joomla\CMS\Access\Access;
 use \Joomla\CMS\Language\Text;
 use \Joomla\CMS\Table\Table as Table;
-use \Joomla\CMS\User\User;
 use \Joomla\CMS\Versioning\VersionableTableInterface;
 use Joomla\CMS\Tag\TaggableTableInterface;
 use Joomla\CMS\Tag\TaggableTableTrait;
@@ -28,6 +28,7 @@ use \Joomla\CMS\Filter\OutputFilter;
 use \Joomla\CMS\Filesystem\File;
 use \Joomla\Registry\Registry;
 use \Joomla\CMS\Helper\ContentHelper;
+use Ramblers\Component\Ra_tools\Site\Helpers\PersonHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
@@ -60,16 +61,6 @@ class ProfileTable extends Table implements VersionableTableInterface, TaggableT
         $this->typeAlias = 'com_ra_events.profile';
         parent::__construct('#__ra_profiles', 'id', $db);
         $this->setColumnAlias('published', 'state');
-    }
-
-    private function generatePreferred() {
-        $names = explode(' ', $this->real_name);
-        $parts = count($names);
-        $preferred_name = $names[0];
-        if (count($names) > 1) {
-            $preferred_name .= ' ' . substr($names[$parts - 1], 0, 1);
-        }
-        $this->preferred_name = $preferred_name;
     }
 
     /**
@@ -175,73 +166,26 @@ class ProfileTable extends Table implements VersionableTableInterface, TaggableT
      * @since   2.0
      */
     public function store($updateNulls = true) {
-        $app = Factory::getApplication();
-        $user = Factory::getApplication()->getSession()->get('user');
-        $date = Factory::getDate('now', Factory::getConfig()->get('offset'))->toSql(true);
-
-        $this->home_group = strtoupper($this->home_group);
-        $this->user_email = strtolower($this->user_email);
-
-        if ($this->id == 0) {
-            $this->created = $date;
-            $this->created_by = $user->id;
+        /*
+         * Users and profiles are created and updated by ProfileModel::save, using
+         * com_ra_tools PersonHelper. This remains only for an existing profile.
+         */
+        if ((int) $this->id < 1) {
+            $this->setError('New profiles must be created from the Profile form');
+            return false;
         }
-        if ($this->preferred_name == '') {
-            $this->generatePreferred();
+        try {
+            $personHelper = new PersonHelper;
+            $personHelper->saveProfileData((int) $this->id, [
+                'home_group' => strtoupper((string) $this->home_group),
+                'preferred_name' => (string) $this->preferred_name,
+                'state' => (int) $this->state,
+            ]);
+        } catch (\Throwable $exception) {
+            $this->setError($exception->getMessage());
+            return false;
         }
-        if ($this->id == 0) {
-            if (JDEBUG) {
-                echo "Creating user: id=$this->id<br>";
-                echo "real name=$this->real_name<br>";
-                echo "preferred name $this->preferred_name<br>";
-                echo "email=$this->user_email<br>";
-                echo "group=$this->home_group<br>";
-            }
-            $this->message = 'Creating user ' . $this->real_name . ' in group ' . $this->home_group . ':';
-//            $app->enqueueMessage($this->message, 'info');
-// Create a User record
-            $password = '$2y$10$PCUXW4xpLTsLGmdJJ4NqUuuNSnpq7fBkZxB4XiqUNFq8tP1Ha3FHa'; // unspecifiedpassword
-            $user = new User();   // Write to database
-            $data = array(
-                "name" => $this->real_name,
-                "username" => $this->user_email,
-                "password" => $password,
-                "password2" => $password,
-                "sendEmail" => '1',
-                "group" => array('1', '2'), // Public & Registered
-                "require_reset" => 1,
-                "email" => $this->user_email
-            );
-            if (!$user->bind($data)) {
-                $this->message .= ' Could not validate user data - Error: ' . $user->getError();
-                $app->enqueueMessage($this->message, 'error');
-                return false;
-            }
-
-            if (!$user->save()) {
-                // throw new Exception("Could not save user. Error: " . $user->getError());
-                $this->message = ' Could not create user - Error: ' . $user->getError();
-                $app->enqueueMessage($this->message, 'error');
-                return false;
-            }
-            // The Store method does not seem to link the user to groups as expected
-            $this->checkUserlinks($user->id);
-            // get id of the record just created
-//            $this->id = $user->id;
-//            $app->enqueueMessage('Creating profile ' . $this->id . ' for ' . $this->preferred_name . ' ', 'info');
-//        } else {
-//            $app->enqueueMessage('Updating profile ' . $this->id . ' for ' . $this->preferred_name . ' ', 'info');
-        }
-        // 21/03/25 Although the call to parent::store returns true, no record is created in the database
-//        $response = parent::store($updateNulls);
-//        var_dump($response);
-//        die;
-        $response = $this->writeProfile($this->id, $user->id);
-        if ($response == true) {
-            return $user->id;
-        } else {
-            return $response;
-        }
+        return true;
     }
 
     /**
@@ -319,33 +263,6 @@ class ProfileTable extends Table implements VersionableTableInterface, TaggableT
         return $assetParentId;
     }
 
-    private function checkUserlinks($id) {
-        // Checks that records exist in
-        //  Links User to given group
-        $db = Factory::getDbo();
-        $helper = New ToolsHelper;
-
-        for ($i = 1; $i < 3; $i++) {
-            $sql = 'SELECT COUNT(user_id) FROM #__user_usergroup_map WHERE user_id=' . $id . ' AND group_id=' . $i;
-            $record_count = $helper->getValue($sql);
-            if ($record_count == 0) {
-                $query = $db->getQuery(true);
-                $query
-                        ->insert($db->quoteName('#__user_usergroup_map'))
-                        ->set('user_id =' . $db->quote($id))
-                        ->set('group_id=' . $db->quote($i));
-                $db->setQuery($query);
-                $return = $db->execute();
-
-                if ($return == false) {
-                    $this->error = 'Unable to link ' . $this->user_id . ' to ' . $group_id;
-                    Factory::getApplication()->enqueueMessage('Unable to link user ' . $group_id, 'Warning');
-                }
-            }
-        }
-        return $return;
-    }
-
 //XXX_CUSTOM_TABLE_FUNCTION
 
     /**
@@ -359,42 +276,6 @@ class ProfileTable extends Table implements VersionableTableInterface, TaggableT
         $this->load($pk);
         $result = parent::delete($pk);
 
-        return $result;
-    }
-
-    private function writeProfile($profile_id, $user_id) {
-        $app = Factory::getApplication();
-        $current_user = Factory::getApplication()->getSession()->get('user');
-        $date = Factory::getDate('now', Factory::getConfig()->get('offset'))->toSql(true);
-
-        $db = Factory::getDbo();
-        $query = $db->getQuery(true);
-
-        $query->set("home_group = " . $db->quote($this->home_group))
-                ->set("preferred_name = " . $db->quote($this->preferred_name))
-        ;
-        if (is_null($current_user)) {
-            $creator = $user_id;
-        } else {
-            $creator = $current_user->id;
-        }
-        if ($profile_id == 0) {
-            $query->set("id = " . $db->quote($user_id))
-                    ->set("created = " . $db->quote($date))
-                    ->set("created_by = " . $db->quote($creator));
-            $query->insert('#__ra_profiles');
-            $result = $db->setQuery($query)->execute();
-            $app->enqueueMessage('Created User and Profile records for ' . $this->preferred_name . ' ', 'info');
-        } else {
-
-            $app->enqueueMessage($message, 'info');
-            $query->set("modified = " . $db->quote($date))
-                    ->set("modified_by = " . $db->quote($creator))
-                    ->update('#__ra_profiles')
-                    ->where('id=' . $profile_id);
-            $result = $db->setQuery($query)->execute();
-            $app->enqueueMessage('Updated profile ' . $profile_id . ' for ' . $this->preferred_name . ' ', 'info');
-        }
         return $result;
     }
 

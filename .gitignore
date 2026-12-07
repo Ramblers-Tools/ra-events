@@ -8,3 +8,7 @@ dist/
 # macOS
 .DS_Store
 ._*
+
+# Local development only: Joomla copies the component manifest here when installing,
+# because this folder is symlinked into the local site. Not needed on target sites.
+/com_ra_events/administrator/ra_events.xml

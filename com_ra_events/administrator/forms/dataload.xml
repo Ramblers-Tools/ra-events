@@ -20,7 +20,7 @@
                 required="true"
                 default="5"
                 >
-                <option value="5">Simple CSV file (group,name,email)</option>
+                <option value="5">Simple CSV file (group,name,email,partner - partner is optional)</option>
             </field> 
             <field
                 name="file"

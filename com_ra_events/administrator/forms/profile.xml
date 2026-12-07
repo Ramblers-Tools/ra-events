@@ -13,9 +13,8 @@
     <field name="modified" class="inputbox" format="%Y-%m-%d" timeformat="12" filter="user_utc" translateformat="false" showtime="false" singleheader="false" todaybutton="false" weeknumbers="false" filltable="false" type="calendar" readonly="true" label="COM_RA_EVENTS_FORM_LBL_PROFILE_MODIFIED" description="COM_RA_EVENTS_FORM_DESC_PROFILE_MODIFIED" hidden="true" hint="COM_RA_EVENTS_FORM_LBL_PROFILE_MODIFIED"/>
     <field name="id" type="hidden" readonly="true" class="readonly" default="0" description="JGLOBAL_FIELD_ID_DESC"/>
     <field name="state" default="1" type="list" label="JSTATUS" description="JFIELD_PUBLISHED_DESC" class="inputbox" size="1">
-      <option value="1">Confirmed</option>
-      <option value="0">Provisional</option>
-      <option value="-2">Cancelled</option>
+      <option value="1">Published</option>
+      <option value="0">Unpublished</option>
     </field>
     
     <field name="home_group" 

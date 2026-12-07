@@ -13,6 +13,7 @@
  * 02/04/25 CB reinstate model->save (to actually copy the data file)
  * 07/04/25 CB use JPATH_ROOT for uploaded file
  * 10/04/25 CB validateUser to check username not already in use
+ * 07/12/26 CB find / create users and profiles with com_ra_tools PersonHelper
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\Controller;
@@ -28,6 +29,7 @@ use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
 use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
+use Ramblers\Component\Ra_tools\Site\Helpers\PersonHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
@@ -74,55 +76,34 @@ class DataloadController extends FormController {
         $this->setRedirect('index.php?option=com_ra_tools&view=dashboard');
     }
 
-    public function createUser() {
-        // This creates a User record and a record in ra_profiles
-        $table = Factory::getApplication()->bootComponent('com_ra_events')->getMVCFactory()->createTable('Profile', 'Administrator');
-        $table->home_group = $this->group_code;
-        $table->real_name = $this->name;
-        $table->user_email = $this->email;
-        $response = $table->store();
-        if ($response == false) {
-            $this->app->enqueueMessage($table->message, 'error');
-        }
-        return $response;
-    }
-
     protected function parseLine($data) {
         /*
-         * Sets up the internal fields this->name, this->email etc
+         * Sets up the internal fields this->group_code, this->name, this->email and this->partner
+         * from a line of the file: group, name, email and (optionally) partner
+         * Returns true if the line is valid
          */
-
-        if ($this->record_count == 1) {
-            echo 'Ignoring header row<br>';
-            return 0;
-        } else {
-            $return = 1;
-            $this->group_code = $data[0];
-            $this->name = $data[1];
-            $this->email = $data[2];
-            $this->partner = $data[3];
-            if ($this->group_code == '') {
-                $this->error_count++;
-                echo '<b>First column (Group code) is blank' . "</b><br>";
-                $return = 0;
-            }
-
-            if ($this->name == '') {
-                $this->error_count++;
-                $message = '<b>Second column (name) is blank</b>';
-                $message .= ', email=' . $this->email;
-                echo $message . "<br>";
-                $return = 0;
-            }
-
-            if ($this->email == '') {
-                $this->error_count++;
-                echo '<b>Third column (email) is blank' . "</b><br>";
-                $return = 0;
-            }
-
-            return $return;
+        $this->group_code = strtoupper(trim((string) ($data[0] ?? '')));
+        $this->name = trim((string) ($data[1] ?? ''));
+        $this->email = strtolower(trim((string) ($data[2] ?? '')));
+        $this->partner = trim((string) ($data[3] ?? ''));
+        $errors = array();
+        if ($this->group_code == '') {
+            $errors[] = 'first column (Group code) is blank';
         }
+        if ($this->name == '') {
+            $errors[] = 'second column (name) is blank';
+        }
+        if ($this->email == '') {
+            $errors[] = 'third column (email) is blank';
+        } elseif (!filter_var($this->email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'email address ' . htmlspecialchars($this->email) . ' is not valid';
+        }
+        if (empty($errors)) {
+            return true;
+        }
+        $this->error_count++;
+        echo '<b>Line ' . $this->record_count . ': ' . implode(', ', $errors) . '</b><br>';
+        return false;
     }
 
     public function processFile() {
@@ -233,93 +214,87 @@ class DataloadController extends FormController {
     }
 
     protected function processRecords() {
-        //       return true;
-
-        $helper = New BookingHelper;
+        $bookingHelper = new BookingHelper;
+        $personHelper = new PersonHelper;
 
         $this->record_count = 0;
         $handle = fopen($this->filename, "r");
-        if ($handle == 0) {
+        if ($handle === false) {
             echo 'Unable to open ' . $this->filename . '<br>';
-            return 0;
+            return false;
         }
-//        die('File ' . $this->filename . ' opened OK');
-        $sql_lookup = 'SELECT id FROM #__users WHERE email="';
-        while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+        while (($data = fgetcsv($handle, 1000, ',', '"', '')) !== false) {
             $this->record_count++;
-            if (JDEBUG) {
-                echo $this->record_count . ': ';
-            }
             if ($this->record_count == 1) {
                 echo 'Ignoring header row<br>';
-            } elseif (substr($data[0], 0, 1) == '#') {
-                echo 'Ignoring comment ' . $data[0] . ',' . $data[1], '<br>';
-            } else {
-                /*
-                 * After $this->parseLine, the following variables will have been set up:
-                 *     $this->group_code
-                 *     $this->name
-                 *     $this->email
-                 */
-                if (($this->parseLine($data))) {
-                    if (JDEBUG) {
-                        echo 'group=' . $this->group_code . ', name=' . $this->name . ', email=' . $this->email;
-                        if ($this->partner !== '') {
-                            echo ', partner=' . $this->partner;
-                        }
+                continue;
+            }
+            if (substr(trim((string) $data[0]), 0, 1) == '#') {
+                echo 'Ignoring comment ' . htmlspecialchars(implode(',', $data)) . '<br>';
+                continue;
+            }
+            if (trim(implode('', $data)) == '') {
+                continue;
+            }
+            if (!$this->parseLine($data)) {
+                continue;
+            }
+            $name = htmlspecialchars($this->name);
+            $email = htmlspecialchars($this->email);
+            $booking_required = false;
+            try {
+                $user = $personHelper->findUserByEmail($this->email);
+                if (is_null($user)) {
+                    $this->users_required++;
+                    $this->bookings_required++;
+                    $message = 'User ' . $name . ' <b>not present</b> (' . $email . ')';
+                    // Another user with the same name is not assumed to be the same person
+                    $nameUser = $personHelper->findUserByName($this->name);
+                    if (!is_null($nameUser)) {
+                        $message .= ' - note that ' . htmlspecialchars($nameUser->name)
+                                . ' already exists with email ' . htmlspecialchars($nameUser->email);
                     }
-                    $booking_required = false;
-                    $message = '';
-                    $user_id = $helper->validateUser($this->email, $this->name);
-                    if (JDEBUG) {
-                        echo ', user_id=' . $user_id . "<br>";
+                    if ($this->mode == 2) {
+                        $user_id = $personHelper->saveUser($this->name, $this->email, 0, PersonHelper::USER_MODE_IMPORT);
+                        $personHelper->saveProfile($user_id, $this->name, $this->group_code);
+                        $message .= ', User created';
+                        if (JDEBUG) {
+                            $message .= ', id=' . $user_id;
+                        }
+                        $this->users_created++;
+                        $booking_required = true;
                     }
-                    if ($user_id == 0) {
-                        $this->users_required++;
-                        $this->bookings_required++;
-                        $message .= 'User ' . $this->name . ' <b>not present</b> (' . $this->email . ')';
-                        if ($this->mode == 2) {
-                            $response = $this->createUser();
-                            if ($response) {
-                                $user_id = $response;
-                                $message .= ', User created';
-                                if (JDEBUG) {
-                                    $message .= ', id=' . $response;
-                                }
-                                $this->users_created++;
-                                $booking_required = true;
-                            } else {
-                                $booking_required = false;
-                                $message .= ', Error creating User ' . $this->name . '/' . $this->email;
-                            }
-                        }
-                    } elseif ($user_id > 0) {
-                        // User already exists
-                        $message .= 'User ' . $this->name . ' exists for ' . $this->email;
-                        $method = $helper->isBooked($this->event_id, $user_id);
-                        if ($method == '') {
-                            $message .= ', Booking <b>not present</b>';
-                            $booking_required = true;
-                            $this->bookings_required++;
-                        } else {
-                            $message .= ', Booking <b>present</b>';
-                        }
+                } else {
+                    $user_id = (int) $user->id;
+                    $message = 'User ' . $name . ' exists for ' . $email;
+                    if ((int) $user->block === 1) {
+                        // Blocked users are never unblocked or booked by an import
+                        $this->error_count++;
+                        $message .= ', <b>blocked</b>: not booked';
+                    } elseif ($bookingHelper->activeBookingId($this->event_id, $user_id) > 0) {
+                        $message .= ', Booking <b>present</b>';
                     } else {
-                        // User exists buit is invalid
-                        $message = $helper->message;
+                        $message .= ', Booking <b>not present</b>';
+                        $this->bookings_required++;
+                        $booking_required = true;
                     }
+                }
 
-                    if (($booking_required) AND ($this->mode == 2)) {
-                        $new_id = $helper->createBooking($this->event_id, $user_id, 1, $this->partner);
-                        $message .= ', <b>Booking created</b> ';
+                if ($booking_required && $this->mode == 2) {
+                    $booking_id = $bookingHelper->createBooking($this->event_id, $user_id, 1, $this->partner);
+                    if ($booking_id === false) {
+                        $this->error_count++;
+                        $message .= ', <b>unable to create booking</b>';
+                    } else {
+                        $message .= ', <b>Booking created</b>';
                         $this->bookings_created++;
                     }
-                    echo $message . '<br>';
                 }
+            } catch (\Throwable $exception) {
+                $this->error_count++;
+                $message = 'User ' . $name . ' (' . $email . '): <b>error</b> ' . htmlspecialchars($exception->getMessage());
             }
-//            if (($this->record_count == 30) AND ($app->isClient('site'))) {            // Development
-//                return;
-//            }
+            echo $message . '<br>';
         }
         fclose($handle);
         return true;

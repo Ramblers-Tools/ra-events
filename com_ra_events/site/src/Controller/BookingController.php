@@ -19,6 +19,7 @@
  * 03/08/26 CB use ToolsHelper to decode token
  * 16/11/26 CB added amount_paid to booking table display
  * 29/11/26 CB cancel/confirm/resend/markPaid/markUnpaid: POST with token, organiser or editor only
+ * 07/12/26 CB makeBooking / processEmail use BookingHelper decodeToken (com_ra_tools TokenHelper)
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -183,14 +184,15 @@ class BookingController extends FormController {
             $user_id = $this->app->input->getInt('user_id', '0');
             $callback = $this->app->input->getWord('callback', '');
         } else {
-            echo "makeBooking: token is $token<br>";
             $bookingHelper = new BookingHelper;
-            $bookingHelper->decode($token, $date, $mode, $user_id, $event_id, true);
-//          $params = $this->toolsHelper->decodeToken($token);
-//          $date = $params->date;
-//          $mode = $params->mode;
-//          $user_id = $params->user_id;
-//          $event_id = $params->event_id;  
+            $details = $bookingHelper->decodeToken($token);
+            if ($details === false) {
+                Factory::getApplication()->enqueueMessage('Sorry, this booking link is not valid. Please log in to the website to book', 'error');
+                $this->setRedirect('index.php');
+                return false;
+            }
+            $user_id = $details->user_id;
+            $event_id = $details->event_id;
             $message = 'makeBooking: event=' . $event_id . ', user=' . $user_id;
             // Check booking does not already exist
             $id = $this->lookupBooking($event_id, $user_id);
@@ -205,7 +207,9 @@ class BookingController extends FormController {
 //            echo "mode=$mode<br>";
             $id = $this->lookupBooking($event_id, $user_id);
             $message .= ', id=' . $id;
-            Factory::getApplication()->enqueueMessage($message, 'info');
+            if (JDEBUG) {
+                Factory::getApplication()->enqueueMessage($message, 'info');
+            }   
             $callback = 'email';
         }
 //        Factory::getApplication()->enqueueMessage('id=' . $id, 'info');
@@ -230,30 +234,16 @@ class BookingController extends FormController {
          */
         $objApp = Factory::getApplication();
         $token = $objApp->input->getCmd('token', '');
-//        echo "Controller: token is $token<br>";
-/*
-        $params = $this->toolsHelper->decodeToken($token);
-        if ($params ===false){
-            $message = "Sorry, this seems be be in invalid token";
-            Factory::getApplication()->enqueueMessage($message, 'error');
-            $this->setRedirect('index.php');
-            return;
-        };
-        $date = $params->date;
-        $mode = $params->mode;
-        $user_id = $params->user_id;
-        $event_id = $params->event_id;  
-        echo  'Event: ' . $event_id . ', User: ' . $user_id . ', Date: ' . $date . ', Mode: ' . $mode;
-        die;
-        */
         $bookingHelper = new BookingHelper;
-// For diagnostics, set final parameter to True
-        if ($bookingHelper->decode($token, $date, $mode, $user_id, $event_id, false) === false) {
-            $message = "Sorry, this seems be be in invalid token";
+        $details = $bookingHelper->decodeToken($token);
+        if ($details === false) {
+            $message = 'Sorry, this booking link is not valid. Please log in to the website to book';
             Factory::getApplication()->enqueueMessage($message, 'error');
             $this->setRedirect('index.php');
             return;
         }
+        $user_id = $details->user_id;
+        $event_id = $details->event_id;
 
 // Check that the Event is still valid
         $sql = 'SELECT e.id, e.title, e.state, ';
@@ -320,8 +310,8 @@ class BookingController extends FormController {
             $target = 'index.php?option=com_ra_events&task=booking.showBooking&id=' . $id;
         } else {
             $target = 'index.php?option=com_ra_events&task=booking.makeBooking&token=' . $token;
-            $target .= '&event_id' . $event_id;
-            $target .= 'callback=email';
+            $target .= '&event_id=' . $event_id;
+            $target .= '&callback=email';
         }
 //        die($token . ' ' . $event_id . ' ' . $user_id . ' ' . $target);
         $this->setRedirect($target);
@@ -751,17 +741,14 @@ class BookingController extends FormController {
         $helper->notifyOrganiser(2);
         return;
 // event 64 = website training
-        $token = $helper->encode(64, 935, 1);  // event_id, user_id, mode
+        $token = $helper->encodeToken(64, 935, 1);  // event_id, user_id, mode
         $target = 'index.php?option=com_ra_events&task=booking.processEmail&token=' . $token;
         $this->setRedirect(Route::_($target, false));
         return;
 
         echo "test: token is $token<br>";
-        $helper->decode($token, $date, $mode, $user_id, $event_id, false);
-        echo "event_id = $event_id<br>";
-        echo "user_id = $user_id<br>";
-        echo "date = $date<br>";
-        echo "mode = $mode<br>";
+        $details = $helper->decodeToken($token);
+        var_dump($details);
         //      return;
         echo "Generating invitation<br>";
         echo $helper->generateInvitation('', 63, 979);

@@ -11,6 +11,7 @@
  * 03/08/25 CB delete forms social.xml etc
  * 17/10/25 CB message if unable to delete file/folder
  * 02/11/25 CB dependent on Tools 3.4.4 (emails for event attendees)
+ * 07/12/26 CB dependency checks (PHP, Joomla, com_ra_tools) and useful links moved to pkg_ra_events script
  */
 
 \defined('_JEXEC') or die;
@@ -28,8 +29,6 @@ class Com_Ra_eventsInstallerScript {
 
     private $component;
     private $current_version;
-    private $minimumJoomlaVersion = '4.0';
-    private $minimumPHPVersion = JOOMLA_MINIMUM_PHP;
     private $reconfigure_message;
     private $required_version;
 
@@ -342,13 +341,10 @@ class Com_Ra_eventsInstallerScript {
 
         echo '<p>com_ra_events is now at ' . $this->getVersion() . '</p>';
 
-        if ($reconfigure_message == true) {
+        if ($this->reconfigure_message == true) {
             $this->red('Please review and update the configuration settings for com_ra_events.');
         }
-
-        echo '<b>Useful links</b><br>';
-        echo $this->buildButton('index.php?option=com_ra_tools&view=dashboard', 'Dashboard', 'granite') . '<br>';
-        echo $this->buildButton('index.php?option=com_config&view=component&component=com_ra_events', 'Configure');
+        // Links to Dashboard / Configure are displayed by the pkg_ra_events script
         return true;
     }
 
@@ -357,27 +353,9 @@ class Com_Ra_eventsInstallerScript {
         if ($type == 'uninstall') {
             return true;
         }
+        // PHP, Joomla and com_ra_tools versions are checked by the pkg_ra_events script
         if ($type == 'install') {
             echo 'No action required on install<br>';
-            return true;
-        }
-        if (!empty($this->minimumPHPVersion) && version_compare(PHP_VERSION, $this->minimumPHPVersion, '<')) {
-            Log::add(
-                    Text::sprintf('JLIB_INSTALLER_MINIMUM_PHP', $this->minimumPHPVersion),
-                    Log::WARNING,
-                    'jerror'
-            );
-            return false;
-        }
-        if (!empty($this->minimumJoomlaVersion) && version_compare(JVERSION, $this->minimumJoomlaVersion, '<')) {
-            Log::add(
-                    Text::sprintf('JLIB_INSTALLER_MINIMUM_JOOMLA', $this->minimumJoomlaVersion),
-                    Log::WARNING,
-                    'jerror'
-            );
-            return false;
-        }
-        if ($type == 'install') {
             return true;
         }
 
@@ -385,22 +363,6 @@ class Com_Ra_eventsInstallerScript {
             $this->current_version = $this->getVersion();
             echo 'com_ra_events already present, version=' . $this->getVersion();
             echo ', DB version=' . $this->getDbVersion() . '<br>';
-        }
-        if (!ComponentHelper::isEnabled('com_ra_tools', true)) {
-            echo 'Can only be installed if com_ra_tools is already present';
-            return false;
-        }
-
-        $tools_required = '3.5.7';
-        $tools_version = $this->getVersion('com_ra_tools');
-        echo 'Version ' . $tools_required . ' of com_ra_tools required';
-        if (version_compare($tools_version, $tools_required, 'ge')) {
-            echo 'Version ' . $tools_version . ' of com_ra_tools found</p>';
-        } else {
-            echo 'Version ' . $tools_version . ' of com_ra_tools found</p>';
-            echo $this->red('WARNING: Requires version of com_ra_tools >=' . $tools_required);
-// If we return false, no message is displayed on the console, just "Custom installation failure"
-//           return false;
         }
         $this->version_required = '2.15.0';
         if (version_compare($this->current_version, $this->version_required, 'ge')) {
