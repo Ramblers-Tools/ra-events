@@ -413,6 +413,9 @@ class Com_Ra_eventsInstallerScript {
         if (version_compare($this->current_version, '2.20.4', 'le')) {
             // Member's agreement to us keeping their ICE details until they remove them
             $this->checkColumn('ra_ice_contacts', 'consent_date', 'A', 'DATETIME NULL DEFAULT NULL; ');
+            // Paid status reads amount_paid. RA Treasurer adds it too (same definition),
+            // so sites without RA Treasurer still have it
+            $this->checkColumn('ra_bookings', 'amount_paid', 'A', 'DECIMAL(7,2) NULL DEFAULT NULL; ');
         }
         if (version_compare($this->current_version, '2.14.4', 'le')) {
             // No "AFTER <column>" here: these blocks run newest gate first, so a site
