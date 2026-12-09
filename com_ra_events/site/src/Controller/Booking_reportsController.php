@@ -667,7 +667,7 @@ class Booking_reportsController extends FormController {
                 if ($canEdit) {
                     $actions = $this->bookingHelper->waitlistButtons($row, $menu_id,
                             ($active_places + $row->num_places) > $event->max_bookings);
-                    $table->add_item($actions);
+                    $table->add_item(BookingHelper::actionsRow($actions));
                 }
                 $table->generate_line();
             }
