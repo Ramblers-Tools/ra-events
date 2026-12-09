@@ -131,7 +131,7 @@ $listDirn = $this->state->get('list.direction');
                                     <?php echo HTMLHelper::_('jgrid.published', $item->state, $i, 'bookings.', $canChange, 'cb'); ?>
                                 </td>
                                 <td>
-                                    <?php echo $item->amount_paid; ?>
+                                    <?php echo BookingHelper::money($item->amount_paid); ?>
                                 </td>
                                 <td class="text-center">
                                     <?php if ($item->state == 1 && $item->event_requires_payment) : ?>

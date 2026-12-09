@@ -535,7 +535,7 @@ class BookingController extends FormController {
             }
 
             $table->add_item(HTMLHelper::_('date', $row->created, 'd M y H:i'));
-             $table->add_item($row->amount_paid);
+             $table->add_item(BookingHelper::money($row->amount_paid));
             if ($showIce) {
                 $ice = isset($iceByUser[$row->user_id]) ? $iceByUser[$row->user_id] : null;
                 if (is_null($ice)) {
