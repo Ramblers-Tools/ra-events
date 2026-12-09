@@ -18,6 +18,7 @@
  * 06/04/26 CB move button to the top of the screen
  * 03/08/26 CB use ToolsHelper to encode token
  * 15/11/26 RH booking counts no longer require a published event; no new bookings on one awaiting review
+ * 09/12/26 RH iconTaskButton(): inline style on the form, as d-inline is not in every site template
  * 09/12/26 RH showState() takes amount_paid (recorded in com_ra_treasurer) instead of is_paid
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
  * 16/11/26 CB change extract to CSV download
@@ -226,7 +227,7 @@ class BookingHelper {
         $e = static function ($value) {
             return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
         };
-        $out = '<form action="' . $e(Route::_('index.php?option=com_ra_events')) . '" method="post" class="d-inline"';
+        $out = '<form action="' . $e(Route::_('index.php?option=com_ra_events')) . '" method="post" class="d-inline" style="display: inline-block; margin: 0;"';
         if ($confirmMessage !== '') {
             $out .= ' onsubmit="return confirm(' . $e(json_encode($confirmMessage)) . ');"';
         }

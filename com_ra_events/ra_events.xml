@@ -54,6 +54,7 @@
     29/11/26 CB version 2.20.0 - Fix admin event form (missing rule), tweak display in bookiung form (for Shrewsbury), tidy displays
     09/12/26 RH version 2.20.1 - removed the Mark as paid/unpaid (cart) button from Show Bookings and the Paid toggle in admin Bookings, with their tasks and the manage.payments permission: payments are now recorded in RA Treasurer. The Confirmed (Paid)/(Unpaid) badges, the Paid count on Show Bookings and the admin Paid column now use amount_paid (paid when above zero) instead of is_paid
     09/12/26 RH version 2.20.2 - Show Bookings and the waiting list: the Action buttons stay on one row (each is its own form, so a narrow column stacked them); the Status column shows just the badge, without a repeated "Status:"
+    09/12/26 RH version 2.20.3 - Action buttons really on one row: each button's form now has an inline display style, as the Bootstrap d-inline class it relied on is not loaded by every site template
 -->
 <extension type="component" version="4.0" method="upgrade">
     <name>RA Events</name>
@@ -64,7 +65,7 @@
     <author>Charlie Bigley</author>
     <authorEmail>webmaster@bigley.me.uk</authorEmail>
     <authorUrl>https://docs.stokeandnewcastleramblers.org.uk</authorUrl>
-    <version>2.20.2</version>
+    <version>2.20.3</version>
     <description>Support for Events and Bookings</description>
     <namespace path="src">Ramblers\Component\Ra_events</namespace>   
     <scriptfile>script.php</scriptfile>	
