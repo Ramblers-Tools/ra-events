@@ -7,6 +7,7 @@
  * @copyright  2026 Ramblers Tools
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 05/10/26 RH created - member's own In Case of Emergency details
+ * 09/12/26 RH details are only saved when the member ticks that we may keep them until they remove them
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -50,6 +51,12 @@ class IceController extends BaseController {
         $allBlank = ($name === '' && $relationship === '' && $phone === '');
         if (!$allBlank && ($name === '' || $relationship === '' || $phone === '')) {
             $this->app->enqueueMessage('Please give the contact name, their relationship to you, and a telephone number', 'error');
+            $this->redirectToIce();
+            return;
+        }
+
+        if (!$allBlank && $this->app->input->getInt('consent', 0) !== 1) {
+            $this->app->enqueueMessage('Please tick the box to agree to us keeping your emergency contact details, or clear all three boxes to remove them', 'error');
             $this->redirectToIce();
             return;
         }

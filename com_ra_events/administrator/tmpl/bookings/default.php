@@ -2,6 +2,7 @@
 /**
  * 03/08/26 CB correct css
  * 16/11/26 CB added amount_paid column to bookings table display
+ * 09/12/26 RH Paid column is read-only and based on amount_paid: payments are recorded in com_ra_treasurer
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -72,7 +73,7 @@ $listDirn = $this->state->get('list.direction');
                                 <?php echo HTMLHelper::_('searchtools.sort', 'AmountPaid', 'a.amount_paid', $listDirn, $listOrder); ?>
                             </th>
                             <th  scope="col" class="w-1 text-center">
-                                <?php echo HTMLHelper::_('searchtools.sort', 'Paid', 'a.is_paid', $listDirn, $listOrder); ?>
+                                <?php echo HTMLHelper::_('searchtools.sort', 'Paid', 'a.amount_paid', $listDirn, $listOrder); ?>
                             </th>
                         </tr>
                     </thead>
@@ -91,7 +92,6 @@ $listDirn = $this->state->get('list.direction');
                             $canEdit = $user->authorise('core.edit', 'com_ra_events');
                             $canCheckin = $user->authorise('core.manage', 'com_ra_events');
                             $canChange = $user->authorise('core.edit.state', 'com_ra_events');
-                            $canManagePayments = $user->authorise('manage.payments', 'com_ra_events');
                             ?>
                             <tr class="row<?php echo $i % 2; ?>" data-draggable-group='1' data-transition>
                                 <td class="text-center">
@@ -131,21 +131,11 @@ $listDirn = $this->state->get('list.direction');
                                     <?php echo HTMLHelper::_('jgrid.published', $item->state, $i, 'bookings.', $canChange, 'cb'); ?>
                                 </td>
                                 <td>
-                                    <?php echo $item->amount_paid; ?>
+                                    <?php echo BookingHelper::money($item->amount_paid); ?>
                                 </td>
                                 <td class="text-center">
-                                    <?php if ($item->state == 1 && $item->event_requires_payment && $canManagePayments) : ?>
-                                        <?php if ($item->is_paid) : ?>
-                                            <a href="javascript:void(0);" onclick="document.getElementById('cb<?php echo $i; ?>').checked=true;Joomla.submitbutton('bookings.markUnpaid')" title="Mark as Unpaid">
-                                                <span class="icon-publish text-success" aria-hidden="true"></span> Paid
-                                            </a>
-                                        <?php else : ?>
-                                            <a href="javascript:void(0);" onclick="document.getElementById('cb<?php echo $i; ?>').checked=true;Joomla.submitbutton('bookings.markPaid')" title="Mark as Paid">
-                                                <span class="icon-unpublish text-danger" aria-hidden="true"></span> Not paid
-                                            </a>
-                                        <?php endif; ?>
-                                    <?php elseif ($item->state == 1 && $item->event_requires_payment) : ?>
-                                        <?php echo $item->is_paid ? 'Paid' : 'Not paid'; ?>
+                                    <?php if ($item->state == 1 && $item->event_requires_payment) : ?>
+                                        <?php echo (float) $item->amount_paid > 0 ? 'Paid' : 'Not paid'; ?>
                                     <?php else : ?>
                                         &nbsp;
                                     <?php endif; ?>

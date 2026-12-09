@@ -15,6 +15,8 @@
 # 22/08/26 RH add waiting_list_enabled to ra_events, Waitlisted event state
 # 26/08/26 RH add multi_guest_enabled/max_guests to ra_events, ra_booking_guests
 # 05/10/26 RH add requires_ice to ra_events, ra_ice_contacts
+# 09/12/26 RH ra_bookings.amount_paid (also added by RA Treasurer), read for paid status
+# 09/12/26 RH ra_ice_contacts.consent_date: when the member agreed to us keeping their details
 # 16/11/27 CB added expiry_date to ice_contacts
 #-------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `#__ra_bookings` (
@@ -36,6 +38,7 @@ CREATE TABLE IF NOT EXISTS `#__ra_bookings` (
     `is_paid` TINYINT(1) NOT NULL DEFAULT 0,
     `paid_date` DATETIME NULL,
     `paid_by` INT NOT NULL DEFAULT 0,
+    `amount_paid` DECIMAL(7,2) NULL DEFAULT NULL,
 PRIMARY KEY (`id`),
 INDEX idx_event_id(event_id),
 INDEX idx_userid(user_id)
@@ -64,6 +67,7 @@ CREATE TABLE IF NOT EXISTS `#__ra_ice_contacts` (
     `modified` DATETIME NULL DEFAULT NULL ,
     `modified_by` INT(11)  NULL DEFAULT 0,
     `expiry_date` DATETIME NULL DEFAULT NULL ,
+    `consent_date` DATETIME NULL DEFAULT NULL ,
     PRIMARY KEY (`id`),
     UNIQUE KEY idx_ice_user_id(user_id)
 ) DEFAULT COLLATE=utf8mb4_unicode_ci;

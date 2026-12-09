@@ -7,6 +7,7 @@
  * @copyright  2026 Ramblers Tools
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 05/10/26 RH created - member's own In Case of Emergency details
+ * 09/12/26 RH consent tick box: details are kept until the member removes them
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -29,7 +30,11 @@ if (is_null($item)) {
     echo '<p><i>You have not given any emergency contact details yet.</i></p>';
 } else {
     echo '<p>Last updated: ' . HTMLHelper::_('date', $item->modified, 'd M y H:i') . '</p>';
+    if (empty($item->consent_date)) {
+        echo '<p><b>Please tick the box below and save, to confirm you agree to us keeping these details.</b></p>';
+    }
 }
+$consented = !is_null($item) && !empty($item->consent_date);
 ?>
 
 <form id="form-ice"
@@ -59,6 +64,20 @@ if (is_null($item)) {
         <div class="controls">
             <input type="text" name="phone" id="phone" maxlength="50" size="40"
                    value="<?php echo is_null($item) ? '' : htmlspecialchars($item->phone); ?>" />
+        </div>
+    </div>
+
+    <div class="control-group">
+        <div class="controls">
+            <label for="consent" style="display: flex; gap: 8px; align-items: flex-start; font-weight: normal;">
+                <input type="checkbox" name="consent" id="consent" value="1" style="margin-top: 4px;"
+                       <?php echo $consented ? 'checked' : ''; ?> />
+                <span>I agree to my emergency contact details being stored, and shown to the organiser
+                    of any event I book that asks for them, until I remove them.</span>
+            </label>
+            <?php if ($consented) : ?>
+                <p><i>You agreed on <?php echo HTMLHelper::_('date', $item->consent_date, 'd M y'); ?>.</i></p>
+            <?php endif; ?>
         </div>
     </div>
 

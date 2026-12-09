@@ -160,7 +160,7 @@ class Booking_reportsController extends FormController {
             $guestsByBooking = $this->bookingHelper->guestNamesForEvent($row->id);
             $toolsTable->add_item(count($guestsByBooking));
 //            $toolsTable->add_item(isset($guestsByBooking) ? implode(', ', $guestsByBooking) : '');
-            $toolsTable->add_item($row->amount_paid);
+            $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             if ($this->booking1) {
                 $toolsTable->add_item($row->custom1);
             }
@@ -212,7 +212,7 @@ class Booking_reportsController extends FormController {
             $toolsTable->add_item(count($guestsByBooking));
 //            $toolsTable->add_item(isset($guestsByBooking) ? implode(', ', $guestsByBooking) : '');
             $toolsTable->add_item($row->created);
-            $toolsTable->add_item($row->amount_paid);
+            $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             if ($this->booking1) {
                 $toolsTable->add_item($row->custom1);
             }
@@ -264,7 +264,7 @@ class Booking_reportsController extends FormController {
             $toolsTable->add_item(count($guestsByBooking));
 //            $toolsTable->add_item(isset($guestsByBooking) ? implode(', ', $guestsByBooking) : '');
             $toolsTable->add_item($row->created);
-            $toolsTable->add_item($row->amount_paid);
+            $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             if ($this->booking1) {
                 $toolsTable->add_item($row->custom1);
             }
@@ -359,7 +359,7 @@ class Booking_reportsController extends FormController {
             $toolsTable->add_item((is_null($row->ice_id)) ? 'No' : 'Yes');
 //            $toolsTable->add_item(isset($guestsByBooking) ? implode(', ', $guestsByBooking) : '');
             $toolsTable->add_item($row->created);
-            $toolsTable->add_item($row->amount_paid);
+            $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             $toolsTable->generate_line();
         }
         $toolsTable->generate_table('Bookings');
@@ -384,7 +384,7 @@ class Booking_reportsController extends FormController {
             $toolsTable->add_item($row->custom);
             $toolsTable->add_item($row->count);
             $toolsTable->add_item($row->places);
-            $toolsTable->add_item($row->amount_paid);
+            $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             $toolsTable->generate_line();
         }
         $toolsTable->generate_table();
@@ -626,7 +626,7 @@ class Booking_reportsController extends FormController {
     private function status($event) {
         // Removes the string 'Status:'
 
-        $status = BookingHelper::showState($event->state, $event->is_paid, $this->requires_payment);
+        $status = BookingHelper::showState($event->state, $event->amount_paid, $this->requires_payment);
         return str_replace('Status:', '', $status);
     }
 
@@ -667,7 +667,7 @@ class Booking_reportsController extends FormController {
                 if ($canEdit) {
                     $actions = $this->bookingHelper->waitlistButtons($row, $menu_id,
                             ($active_places + $row->num_places) > $event->max_bookings);
-                    $table->add_item($actions);
+                    $table->add_item(BookingHelper::actionsRow($actions));
                 }
                 $table->generate_line();
             }

@@ -27,7 +27,7 @@ $existingGuestCount = count($existingGuests);
 echo '<h3>Manage My Booking</h3>';
 echo '<h4>' . $item->title . '</h4>';
 echo '<p>' . HTMLHelper::_('date', $item->event_date, 'l d M y') . '</p>';
-echo '<p>Status: ' . BookingHelper::showState($item->state, $item->is_paid, $item->requires_payment, true) . '</p>';
+echo '<p>Status: ' . BookingHelper::showState($item->state, $item->amount_paid, $item->requires_payment, true) . '</p>';
 ?>
 
 <form id="form-managebooking"
