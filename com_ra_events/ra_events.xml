@@ -57,6 +57,7 @@
     09/12/26 RH version 2.20.3 - Action buttons really on one row: each button's form now has an inline display style, as the Bootstrap d-inline class it relied on is not loaded by every site template
     09/12/26 RH version 2.20.4 - amounts paid shown with a pound sign (e.g. £60.00) on Show Bookings, the booking reports, the admin event bookings and the admin Bookings list; CSV downloads keep the plain number
     09/12/26 RH version 2.20.5 - My emergency contact: a tick box to agree to us keeping the details until the member removes them; details are not saved without it, and the date agreed is stored (new column ra_ice_contacts.consent_date). Details saved before this show a prompt to tick and save
+    09/12/26 RH version 2.20.6 - adds ra_bookings.amount_paid if RA Treasurer hasn't: paid status reads it since 2.20.1, so pages such as Manage My Booking failed on sites without RA Treasurer
 -->
 <extension type="component" version="4.0" method="upgrade">
     <name>RA Events</name>
@@ -67,7 +68,7 @@
     <author>Charlie Bigley</author>
     <authorEmail>webmaster@bigley.me.uk</authorEmail>
     <authorUrl>https://docs.stokeandnewcastleramblers.org.uk</authorUrl>
-    <version>2.20.5</version>
+    <version>2.20.6</version>
     <description>Support for Events and Bookings</description>
     <namespace path="src">Ramblers\Component\Ra_events</namespace>   
     <scriptfile>script.php</scriptfile>	
