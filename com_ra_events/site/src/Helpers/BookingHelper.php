@@ -18,6 +18,7 @@
  * 06/04/26 CB move button to the top of the screen
  * 03/08/26 CB use ToolsHelper to encode token
  * 15/11/26 RH booking counts no longer require a published event; no new bookings on one awaiting review
+ * 09/12/26 RH money(): amounts paid shown with a pound sign
  * 09/12/26 RH iconTaskButton(): inline style on the form, as d-inline is not in every site template
  * 09/12/26 RH showState() takes amount_paid (recorded in com_ra_treasurer) instead of is_paid
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
@@ -241,6 +242,17 @@ class BookingHelper {
         $out .= '<span class="' . $e($icon) . '" aria-hidden="true"></span></button>';
         $out .= '</form>';
         return $out;
+    }
+
+    /**
+     * An amount paid for display, e.g. £60.00; blank when nothing is recorded.
+     * Not for CSV downloads, which keep the plain number.
+     */
+    public static function money($amount) {
+        if ($amount === null || $amount === '') {
+            return '';
+        }
+        return '&pound;' . number_format((float) $amount, 2);
     }
 
     /**
