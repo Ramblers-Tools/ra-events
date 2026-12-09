@@ -63,30 +63,6 @@ class BookingsController extends AdminController {
         $this->setRedirect('index.php?option=com_ra_events&view=bookings');
     }
 
-    public function markPaid() {
-        $this->checkToken();
-        $pks = $this->input->post->get('cid', array(), 'array');
-        ArrayHelper::toInteger($pks);
-        $bookingHelper = new BookingHelper;
-        foreach ($pks as $id) {
-            $bookingHelper->markPaid($id);
-        }
-        $this->setMessage('Booking(s) marked as paid');
-        $this->setRedirect('index.php?option=com_ra_events&view=bookings');
-    }
-
-    public function markUnpaid() {
-        $this->checkToken();
-        $pks = $this->input->post->get('cid', array(), 'array');
-        ArrayHelper::toInteger($pks);
-        $bookingHelper = new BookingHelper;
-        foreach ($pks as $id) {
-            $bookingHelper->markUnpaid($id);
-        }
-        $this->setMessage('Booking(s) marked as unpaid');
-        $this->setRedirect('index.php?option=com_ra_events&view=bookings');
-    }
-
     /**
      * Proxy for getModel.
      *

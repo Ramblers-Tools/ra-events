@@ -18,6 +18,7 @@
  * 06/04/26 CB move button to the top of the screen
  * 03/08/26 CB use ToolsHelper to encode token
  * 15/11/26 RH booking counts no longer require a published event; no new bookings on one awaiting review
+ * 09/12/26 RH showState() takes amount_paid (recorded in com_ra_treasurer) instead of is_paid
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB remove diagnostic displays
@@ -163,7 +164,7 @@ class BookingHelper {
      * @throws  \Exception
      */
     public function getOwnedBooking($booking_id) {
-        $sql = 'SELECT b.id, b.event_id, b.user_id, b.num_places, b.partner, b.state, b.is_paid, ';
+        $sql = 'SELECT b.id, b.event_id, b.user_id, b.num_places, b.partner, b.state, b.amount_paid, ';
         $sql .= 'e.title, e.event_date, e.multi_guest_enabled, e.max_guests, e.max_bookings, e.requires_payment ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
@@ -282,40 +283,6 @@ class BookingHelper {
 //        echo $sql;
         $this->toolsHelper->executeCommand($sql);
         $this->sendTransitionEmail($id, 'confirmed');
-    }
-
-    public function markPaid($id) {
-        if ($this->current_user_id == 0) {
-            throw new \Exception('You must be logged in to mark a booking as paid', 403);
-        }
-        if (!Factory::getApplication()->getIdentity()->authorise('manage.payments', 'com_ra_events')) {
-            throw new \Exception('You do not have permission to manage payments', 403);
-        }
-        $sql = 'SELECT e.requires_payment FROM #__ra_bookings AS b ';
-        $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
-        $sql .= 'WHERE b.id=' . (int) $id;
-        if (!$this->toolsHelper->getValue($sql)) {
-            throw new \Exception('This event does not require payment', 403);
-        }
-        $date = Factory::getDate('now', Factory::getConfig()->get('offset'))->toSql(true);
-        $sql = 'UPDATE #__ra_bookings SET is_paid=1, ';
-        $sql .= 'paid_by=' . $this->current_user_id . ', ';
-        $sql .= 'paid_date="' . $date . '" ';
-        $sql .= 'WHERE id=' . $id;
-        $this->toolsHelper->executeCommand($sql);
-        $this->sendTransitionEmail($id, 'paid');
-    }
-
-    public function markUnpaid($id) {
-        if ($this->current_user_id == 0) {
-            throw new \Exception('You must be logged in to mark a booking as unpaid', 403);
-        }
-        if (!Factory::getApplication()->getIdentity()->authorise('manage.payments', 'com_ra_events')) {
-            throw new \Exception('You do not have permission to manage payments', 403);
-        }
-        $sql = 'UPDATE #__ra_bookings SET is_paid=0, paid_by=0, paid_date=NULL ';
-        $sql .= 'WHERE id=' . $id;
-        $this->toolsHelper->executeCommand($sql);
     }
 
     public function countActiveBookings($event_id) {
@@ -782,7 +749,7 @@ class BookingHelper {
             $details .= '<b>' . $item->booking2 . ':</b> ' . $item->custom2 . '<br>';
         }
 
-        $details .= BookingHelper::showState($item->state, $item->is_paid, $item->requires_payment);
+        $details .= BookingHelper::showState($item->state, $item->amount_paid, $item->requires_payment);
 
 // Lookup the contact for the event
         $sql = 'SELECT p.preferred_name FROM `#__ra_profiles` AS p ';
@@ -943,11 +910,6 @@ class BookingHelper {
                 $record_type = '5';
                 $subject = 'Your booking for ' . $item->title . ' has been confirmed';
                 $intro = 'Your place has been confirmed.';
-                break;
-            case 'paid':
-                $record_type = '6';
-                $subject = 'Thank you for your payment for ' . $item->title;
-                $intro = 'Thank you - your payment has been received.';
                 break;
             case 'cancelled':
                 $record_type = '7';
@@ -1446,14 +1408,14 @@ class BookingHelper {
      * Inline styles, so it looks the same on the site, in the admin and in emails.
      *
      * @param   mixed    $state             Booking state (0, 1, -1, -2)
-     * @param   boolean  $is_paid           Whether the booking is marked as paid
+     * @param   mixed    $amount_paid       Amount paid, recorded in RA Treasurer; paid when above zero
      * @param   boolean  $requires_payment  Whether the event requires payment
      * @param   boolean  $plain             True for just the badge; false wraps it in
      *                                      a paragraph with a "Status:" label
      *
      * @return  string
      */
-    public static function showState($state, $is_paid = false, $requires_payment = false, $plain = false) {
+    public static function showState($state, $amount_paid = null, $requires_payment = false, $plain = false) {
         if ($state === '' || is_null($state)) {
             return '';
         }
@@ -1466,7 +1428,7 @@ class BookingHelper {
             if (!$requires_payment) {
                 $colours = $green;
                 $label = 'Confirmed';
-            } elseif ($is_paid) {
+            } elseif ((float) $amount_paid > 0) {
                 $colours = $green;
                 $label = 'Confirmed (Paid)';
             } else {

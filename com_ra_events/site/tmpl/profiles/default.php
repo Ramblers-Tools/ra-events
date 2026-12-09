@@ -168,7 +168,7 @@ $canDelete = $this->user->authorise('core.delete', 'com_ra_events');
 //                                $count = $this->toolsHelper->getValue($sql);
 //                                echo '<td>' . $count . '</td>';
 
-                        echo '<td>' . BookingHelper::showState($item->state, $item->is_paid, $this->event->requires_payment, true) . '</td>';
+                        echo '<td>' . BookingHelper::showState($item->state, $item->amount_paid, $this->event->requires_payment, true) . '</td>';
 
                         echo '<td>';
                         if ($item->requireReset == 0) {
