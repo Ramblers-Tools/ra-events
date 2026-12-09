@@ -37,7 +37,7 @@ class IceHelper {
         if ((int) $user_id == 0) {
             return null;
         }
-        $sql = 'SELECT contact_name, relationship, phone, modified ';
+        $sql = 'SELECT contact_name, relationship, phone, modified, consent_date ';
         $sql .= 'FROM #__ra_ice_contacts WHERE user_id=' . (int) $user_id;
         return $this->toolsHelper->getItem($sql);
     }
@@ -68,7 +68,9 @@ class IceHelper {
 
     /**
      * Replace a member's ICE details. Passing all three fields blank removes
-     * the record entirely, which is how a member withdraws them.
+     * the record entirely, which is how a member withdraws them. Details are only
+     * stored with the member's agreement, recorded as consent_date.
+     * The controller checks the agreement box; this records when it was given.
      *
      * @param   int     $user_id       Joomla user id
      * @param   string  $name
@@ -94,12 +96,12 @@ class IceHelper {
 
         $date = Factory::getDate('now', Factory::getConfig()->get('offset'))->toSql(true);
         $sql = 'INSERT INTO #__ra_ice_contacts ';
-        $sql .= '(user_id, contact_name, relationship, phone, created, modified) VALUES (';
+        $sql .= '(user_id, contact_name, relationship, phone, created, modified, consent_date) VALUES (';
         $sql .= (int) $user_id . ', ';
         $sql .= $db->quote($name) . ', ';
         $sql .= $db->quote($relationship) . ', ';
         $sql .= $db->quote($phone) . ', ';
-        $sql .= $db->quote($date) . ', ' . $db->quote($date) . ')';
+        $sql .= $db->quote($date) . ', ' . $db->quote($date) . ', ' . $db->quote($date) . ')';
         $this->toolsHelper->executeCommand($sql);
         return true;
     }
