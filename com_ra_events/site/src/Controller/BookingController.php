@@ -21,6 +21,7 @@
  * 29/11/26 CB cancel/confirm/resend/markPaid/markUnpaid: POST with token, organiser or editor only
  * 09/12/26 RH removed Mark as paid/unpaid button and tasks: payments are recorded in com_ra_treasurer;
  *             Paid count and status use amount_paid
+ * 09/12/26 RH action buttons stay on one row; Status column shows just the badge
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -482,7 +483,7 @@ class BookingController extends FormController {
                 }
             }
 //$table->add_item($row->title);
-            $table->add_item(BookingHelper::showState($row->state, $row->amount_paid, $item->requires_payment));
+            $table->add_item(BookingHelper::showState($row->state, $row->amount_paid, $item->requires_payment, true));
             if ($row->preferred_name == '') {
                 $table->add_item('<b>User ' . $row->user_id . '</b>');
                 $message = 'Please check Backend>RA Dashboard>MailMan Reports>Contacts Report for user ' . $row->user_id;
@@ -584,7 +585,7 @@ class BookingController extends FormController {
                 if ($row->state == 0 || $row->state == 1 || $row->state == -1) {
                     $actions .= $this->bookingHelper->iconTaskButton('booking.cancelBooking', $post, 'icon-trash', 'Cancel booking', 'ra-red', 'Are you sure you want to cancel this booking?');
                 }
-                $table->add_item($actions);
+                $table->add_item(BookingHelper::actionsRow($actions));
             }
             $table->generate_line();
         }
@@ -646,7 +647,7 @@ class BookingController extends FormController {
                 if ($canEdit) {
                     $actions = $this->bookingHelper->waitlistButtons($row, $menu_id,
                             ($confirmed_places + $provisional_places + $row->num_places) > $item->max_bookings);
-                    $table->add_item($actions);
+                    $table->add_item(BookingHelper::actionsRow($actions));
                 }
                 $table->generate_line();
             }

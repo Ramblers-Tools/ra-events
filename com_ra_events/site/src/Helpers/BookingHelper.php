@@ -243,6 +243,14 @@ class BookingHelper {
     }
 
     /**
+     * Wrap a cell's icon buttons so they stay on one row: each POST button is its
+     * own inline form, and a narrow Action column otherwise stacks them vertically
+     */
+    public static function actionsRow($buttons) {
+        return '<span style="white-space: nowrap;">' . $buttons . '</span>';
+    }
+
+    /**
      * Confirm and Cancel buttons for a booking on the waiting list (POST with token)
      * Used by BookingController::showBookings and Booking_reportsController::waitingList
      */
