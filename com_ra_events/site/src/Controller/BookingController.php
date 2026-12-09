@@ -19,6 +19,8 @@
  * 03/08/26 CB use ToolsHelper to decode token
  * 16/11/26 CB added amount_paid to booking table display
  * 29/11/26 CB cancel/confirm/resend/markPaid/markUnpaid: POST with token, organiser or editor only
+ * 09/12/26 RH removed Mark as paid/unpaid button and tasks: payments are recorded in com_ra_treasurer;
+ *             Paid count and status use amount_paid
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -103,20 +105,6 @@ class BookingController extends FormController {
         $target .= '&event_id=' . $event_id . '&id=' . $id;
         $this->setRedirect(Route::_($target, false));
         $this->redirect();
-    }
-
-    public function markPaid() {
-        $this->checkToken('post');
-        $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
-        $this->bookingHelper->markPaid($booking->id);   // also checks manage.payments
-        $this->returnToBookings($booking->event_id);
-    }
-
-    public function markUnpaid() {
-        $this->checkToken('post');
-        $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
-        $this->bookingHelper->markUnpaid($booking->id);   // also checks manage.payments
-        $this->returnToBookings($booking->event_id);
     }
 
     /**
@@ -427,7 +415,6 @@ class BookingController extends FormController {
                 }
             }
         }
-        $canManagePayments = Factory::getApplication()->getIdentity()->authorise('manage.payments', 'com_ra_events');
 //        if ($current->user->id !== $this->item->contact_id) {
 //            throw new \Exception('This function only available to the event organiser', 403);
 //        }
@@ -489,13 +476,13 @@ class BookingController extends FormController {
             } elseif ($row->state == 1) {
                 $confirmed_bookings++;
                 $confirmed_places = $confirmed_places + $row->num_places;
-                if ($item->requires_payment && $row->is_paid) {
+                if ($item->requires_payment && (float) $row->amount_paid > 0) {
                     $paid_bookings++;
                     $paid_places = $paid_places + $row->num_places;
                 }
             }
 //$table->add_item($row->title);
-            $table->add_item(BookingHelper::showState($row->state, $row->is_paid, $item->requires_payment));
+            $table->add_item(BookingHelper::showState($row->state, $row->amount_paid, $item->requires_payment));
             if ($row->preferred_name == '') {
                 $table->add_item('<b>User ' . $row->user_id . '</b>');
                 $message = 'Please check Backend>RA Dashboard>MailMan Reports>Contacts Report for user ' . $row->user_id;
@@ -593,12 +580,6 @@ class BookingController extends FormController {
                     $actions .= $this->bookingHelper->iconTaskButton('booking.confirmBooking', $post, 'icon-ok', 'Confirm booking', 'ra-green');
                 } elseif ($row->state == 1) {
                     $actions .= $this->bookingHelper->iconTaskButton('booking.resendConfirmation', $post, 'icon-envelope', 'Resend confirmation', 'ra-orange');
-                    if ($item->requires_payment && $canManagePayments) {
-                        $paid_task = $row->is_paid ? 'booking.markUnpaid' : 'booking.markPaid';
-                        $paid_label = $row->is_paid ? 'Mark as unpaid' : 'Mark as paid';
-                        $paid_colour = $row->is_paid ? 'ra-orange ra-strike' : 'ra-green';
-                        $actions .= $this->bookingHelper->iconTaskButton($paid_task, $post, 'icon-cart', $paid_label, $paid_colour);
-                    }
                 }
                 if ($row->state == 0 || $row->state == 1 || $row->state == -1) {
                     $actions .= $this->bookingHelper->iconTaskButton('booking.cancelBooking', $post, 'icon-trash', 'Cancel booking', 'ra-red', 'Are you sure you want to cancel this booking?');

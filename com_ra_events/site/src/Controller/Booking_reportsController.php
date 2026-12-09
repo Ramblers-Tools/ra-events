@@ -626,7 +626,7 @@ class Booking_reportsController extends FormController {
     private function status($event) {
         // Removes the string 'Status:'
 
-        $status = BookingHelper::showState($event->state, $event->is_paid, $this->requires_payment);
+        $status = BookingHelper::showState($event->state, $event->amount_paid, $this->requires_payment);
         return str_replace('Status:', '', $status);
     }
 

@@ -189,7 +189,7 @@ class EventsController extends AdminController {
         }
         $table->add_header($header);
 
-        $sql = 'SELECT b.id, b.user_id, b.event_id, b.state, b.is_paid, b.created, b.num_places, b.partner, b.amount_paid, ';
+        $sql = 'SELECT b.id, b.user_id, b.event_id, b.state, b.created, b.num_places, b.partner, b.amount_paid, ';
         $sql .= 'p.preferred_name, p.home_group, s.title ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_profiles AS p ON p.id = b.user_id  ';
@@ -210,7 +210,7 @@ class EventsController extends AdminController {
 
             $table->add_item($row->preferred_name);
             $table->add_item($row->home_group);
-            $table->add_item(BookingHelper::showState($row->state, $row->is_paid, $event->requires_payment));
+            $table->add_item(BookingHelper::showState($row->state, $row->amount_paid, $event->requires_payment));
             $table->add_item(HTMLHelper::_('date', $row->created, 'd M y H:i'));
             $table->add_item($row->amount_paid);
             $table->add_item($row->num_places);
