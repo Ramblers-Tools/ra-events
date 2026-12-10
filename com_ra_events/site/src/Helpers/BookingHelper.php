@@ -21,6 +21,7 @@
  * 09/12/26 RH money(): amounts paid shown with a pound sign
  * 09/12/26 RH iconTaskButton(): inline style on the form, as d-inline is not in every site template
  * 09/12/26 RH showState() takes amount_paid (recorded in com_ra_treasurer) instead of is_paid
+ * 10/12/26 RH showBookings(): not logged in, a bookable future event shows a Log in to book button
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB remove diagnostic displays
@@ -35,6 +36,7 @@ use \Joomla\CMS\Helper\ContentHelper;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
+use Joomla\CMS\Uri\Uri;
 use Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsTable;
@@ -1237,13 +1239,6 @@ class BookingHelper {
 // Admin application, just display the literal with no buttons
             return $details;
         }
-// Check User is logged in
-        if ($this->current_user_id == 0) {
-            //           throw new \Exception('You must be logged in to view bookings', 403);
-            return $details;
-        }
-
-
         // See if this Event has been imported from another site
         if (!is_null($event->api_site_id)) {
 //            $url = $sql;
@@ -1254,7 +1249,13 @@ class BookingHelper {
         }
 
         if ($this->current_user_id == 0) {
-            $details .= '<br>Login to make a booking or manage an existing booking<br>';
+            // Not logged in: say so, with a button to the login page that comes back here
+            if ($is_future_event && $is_open) {
+                $return = urlencode(base64_encode(Uri::getInstance()->toString()));
+                $login = Route::_('index.php?option=com_users&view=login&return=' . $return, false);
+                $details .= '<p style="margin-top: 8px;">Please log in to book a place on this event, or to manage your booking.</p>';
+                $details .= '<div class="ra-event-actions">' . $this->toolsHelper->buildButton($login, 'Log in to book', false, 'teal') . '</div>';
+            }
             return $details;
         }
 
