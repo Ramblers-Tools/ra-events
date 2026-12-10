@@ -157,9 +157,8 @@ class Booking_reportsController extends FormController {
             $toolsTable->add_item($row->group_name);
             $toolsTable->add_item($row->num_places);
             $toolsTable->add_item((is_null($row->ice_id)) ? 'No' : 'Yes');
-            $guestsByBooking = $this->bookingHelper->guestNamesForEvent($row->id);
-            $toolsTable->add_item(count($guestsByBooking));
-//            $toolsTable->add_item(isset($guestsByBooking) ? implode(', ', $guestsByBooking) : '');
+            // Guests = places beyond the member's own (names are optional)
+            $toolsTable->add_item(max(0, (int) $row->num_places - 1));
             $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             if ($this->booking1) {
                 $toolsTable->add_item($row->custom1);
@@ -208,9 +207,8 @@ class Booking_reportsController extends FormController {
             $toolsTable->add_item($this->status($row));
             $toolsTable->add_item($row->num_places);
             $toolsTable->add_item((is_null($row->ice_id)) ? 'No' : 'Yes');
-            $guestsByBooking = $this->bookingHelper->guestNamesForEvent($row->id);
-            $toolsTable->add_item(count($guestsByBooking));
-//            $toolsTable->add_item(isset($guestsByBooking) ? implode(', ', $guestsByBooking) : '');
+            // Guests = places beyond the member's own (names are optional)
+            $toolsTable->add_item(max(0, (int) $row->num_places - 1));
             $toolsTable->add_item($row->created);
             $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             if ($this->booking1) {
@@ -260,9 +258,8 @@ class Booking_reportsController extends FormController {
             $toolsTable->add_item($row->group_name);
             $toolsTable->add_item($row->num_places);
             $toolsTable->add_item((is_null($row->ice_id)) ? 'No' : 'Yes');
-            $guestsByBooking = $this->bookingHelper->guestNamesForEvent($row->id);
-            $toolsTable->add_item(count($guestsByBooking));
-//            $toolsTable->add_item(isset($guestsByBooking) ? implode(', ', $guestsByBooking) : '');
+            // Guests = places beyond the member's own (names are optional)
+            $toolsTable->add_item(max(0, (int) $row->num_places - 1));
             $toolsTable->add_item($row->created);
             $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             if ($this->booking1) {
@@ -354,10 +351,9 @@ class Booking_reportsController extends FormController {
             $toolsTable->add_item($this->status($row));
             $toolsTable->add_item($row->num_places);
 
-            $guestsByBooking = $this->bookingHelper->guestNamesForEvent($row->id);
-            $toolsTable->add_item(count($guestsByBooking));
+            // Guests = places beyond the member's own (names are optional)
+            $toolsTable->add_item(max(0, (int) $row->num_places - 1));
             $toolsTable->add_item((is_null($row->ice_id)) ? 'No' : 'Yes');
-//            $toolsTable->add_item(isset($guestsByBooking) ? implode(', ', $guestsByBooking) : '');
             $toolsTable->add_item($row->created);
             $toolsTable->add_item(BookingHelper::money($row->amount_paid));
             $toolsTable->generate_line();
@@ -610,14 +606,6 @@ class Booking_reportsController extends FormController {
             $toolsTable->generate_line();
         }
         $toolsTable->generate_table('Special requests');
-
-        foreach ($rows as $row) {
-            $names[] = $row->preferred_name;
-            $guestsByBooking = $this->bookingHelper->guestNamesForEvent($row->id);
-            if (!empty($guestsByBooking[$row->id])) {
-                $names = array_merge($names, $guestsByBooking[$row->id]);
-            }
-        }
 
 
         echo $this->toolsHelper->backButton($this->back . $event_id);
