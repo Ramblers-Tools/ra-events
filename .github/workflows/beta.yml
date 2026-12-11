@@ -51,7 +51,9 @@ jobs:
           VERSION=${{ steps.version.outputs.VERSION }}
           mkdir -p dist/pkg
 
+          # Copy package manifest and its install script into staging dir
           cp pkg_ra_events/pkg_ra_events.xml dist/pkg/pkg_ra_events.xml
+          cp pkg_ra_events/script.php       dist/pkg/script.php
 
           mkdir -p dist/pkg/packages
           cp dist/packages/com_ra_events.zip dist/pkg/packages/
