@@ -12,6 +12,8 @@
  * 17/06/26 CB include booked date in the CSV output
  * 09/11/26 CB Allow callback to booking reports
  * 16/11/26 CB replaced bookingReports with booking_reports.showMenu, change extract to CSV
+ * 11/12/26 CB showEmails removed (superseded by Show Reports); showEmail returns to the reports' email list;
+ *             showEmail only for RA Events emails, to the event's organiser or an editor
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -256,97 +258,27 @@ class EventController extends BaseController {
 
     public function showEmail() {
         /*
-         * This can be invoked both view Myemails, view profileform/ layout=bookings
-         * and from the task event.showEmails
-         * In each case it must return to the same place, passing the appropriate parameters
+         * Invoked from the list of emails in Show Reports (task booking_reports.emails),
+         * and returns there
          */
         $id = $this->app->input->getInt('id', '0');
-        $ref_id = $this->app->input->getInt('ref_id', '0');
-        $callback = $this->app->input->getAlnum('callback', '');
         $menu_id = $this->app->input->getInt('Itemid', '0');
+        // Only an RA Events email, seen by someone who may manage its event (as Show Reports)
+        $sql = 'SELECT sub_system, ref FROM #__ra_emails WHERE id=' . (int) $id;
+        $email = $this->toolsHelper->getItem($sql);
+        if (is_null($email)) {
+            throw new \Exception('Email not found', 404);
+        }
+        $bookingHelper = new BookingHelper;
+        if ($email->sub_system !== 'RA Events' || !$bookingHelper->canManageEvent((int) $email->ref)) {
+            throw new \Exception('You are not authorised to see this email', 403);
+        }
+        $ref_id = (int) $email->ref;
         echo '<h2>Email ' . $id . '</h2>';
         $this->toolsHelper->showEmail($id);
 
         $back = 'index.php?option=com_ra_events&Itemid=' . $menu_id;
-        if ($callback == 'bookings') {
-            $back .= '&task=booking_reports.emails&id=' . $ref_id;
-        } elseif ($callback == 'myemails') {
-            $back .= '&view=myemails&user_id=' . $ref_id;
-        } elseif ($callback == 'profileform') {
-            $back .= '&task=event.showEmails&id=' . $ref_id;
-            $back .= '&callback=profileform';
-        } else {
-            $back .= '&task=event.showEmails&id=' . $ref_id;
-        }
-        echo $this->toolsHelper->backButton($back);
-    }
-
-    public function showEmails() {
-        /*
-         * Invoked from BookingHelper->showBookings, which in turn can be invoked from:
-         *     administrator/tmpl/event/default.php
-         *     administrator/tmpl/event/edit.php
-         *     tmpl/event/default.php
-         * However, for the first two, buttons are not shown, so this ALWAYS returns to event/default
-         */
-
-        $event_id = $this->app->input->getInt('id', '0');
-        $callback = $this->app->input->getAlnum('callback', '0');
-
-        $sql = 'SELECT title ';
-        $sql .= 'FROM #__ra_events WHERE id=' . $event_id;
-        $title = $this->toolsHelper->getValue($sql);
-        echo '<h2>Emails for ' . $title . '</h2>';
-
-        $target = 'index.php?option=com_ra_events&task=event.showEmail';
-        $target .= '&ref_id=' . $event_id;
-        $target .= '&callback=' . $callback;
-        $target .= '&Itemid=' . $this->menu_id;
-        $target .= '&id=';
-
-        $toolsTable = new ToolsTable();
-        $toolsTable->add_header("Type,Date,Title,Body,From,To,");
-        $sql = 'SELECT id, record_type, date_sent, title, body, ';
-        $sql .= 'sender_name, addressee_name ';
-        $sql .= 'FROM #__ra_emails ';
-        $sql .= 'WHERE sub_system="RA Events" ';
-        $sql .= 'AND ref=' . $event_id . ' ';
-        $sql .= 'ORDER BY record_type ';
-        $rows = $this->toolsHelper->getRows($sql);
-        $total = count($rows);
-        foreach ($rows as $row) {
-            $type = EventsHelper::emailType($row->record_type);
-            $toolsTable->add_item($type);
-            $toolsTable->add_item(HTMLHelper::_('date', $row->date_sent, 'H:i d/m/y'));
-            $toolsTable->add_item($row->title);
-            if (strlen($row->body) > 516) {
-                $body = strip_tags(substr($row->body, 0, 516)) . ' ....';
-//        $link = '';
-//        echo $this->toolsHelper->buildLink($link, 'Read more', true, 'readmore') . PHP_EOL;
-            } else {
-                $body = strip_tags(rtrim($row->body));
-            }
-            $toolsTable->add_item($body);
-            $toolsTable->add_item($row->sender_name);
-            $toolsTable->add_item($row->addressee_name);
-
-            $info = $this->toolsHelper->imageButton('I', $target . $row->id);
-            $toolsTable->add_item($info);
-            $toolsTable->generate_line();
-        }
-
-        $toolsTable->generate_table();
-        echo 'Total number of emails ' . $total . '<br>';
-//      Always return to view event, bur ensure it in turn can return to
-//      its calling program
-        $back = 'index.php?option=com_ra_events&view=event&id=' . $event_id;
-        if (is_numeric($callback)) {
-            $back .= '&record_type=' . $callback;
-        } elseif ($callback == 'profileform') {
-            $back .= '&view=profileform&layout=bookings';
-        } else {
-            $back .= '&layout=' . $callback;
-        }
+        $back .= '&task=booking_reports.emails&id=' . $ref_id;
         echo $this->toolsHelper->backButton($back);
     }
 

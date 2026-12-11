@@ -8,6 +8,7 @@
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 24/03/25 CB extra fields in getItem
  * 16/10/25 CB show custom fields
+ * 11/12/26 CB validate: user_id must be an unblocked user with an RA profile (user picker has no option list)
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\Model;
@@ -293,6 +294,33 @@ class BookingModel extends AdminModel {
                 $table->ordering = $max + 1;
             }
         }
+    }
+
+    /**
+     * The user_id field is a modal picker (rauser), so the form cannot check the value
+     * against a list of options. Check it here instead.
+     */
+    public function validate($form, $data, $group = null) {
+        $validData = parent::validate($form, $data, $group);
+        if ($validData === false) {
+            return false;
+        }
+
+        $userId = (int) ($validData['user_id'] ?? 0);
+        $db = $this->getDatabase();
+        $query = $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__users', 'u'))
+                ->innerJoin($db->quoteName('#__ra_profiles', 'p') . ' ON ' . $db->quoteName('p.id') . ' = ' . $db->quoteName('u.id'))
+                ->where($db->quoteName('u.id') . ' = ' . $userId)
+                ->where($db->quoteName('u.block') . ' = 0');
+        $db->setQuery($query);
+        if ($userId <= 0 || (int) $db->loadResult() !== 1) {
+            $this->setError('Please select a user who is not blocked and has an RA profile.');
+            return false;
+        }
+
+        return $validData;
     }
 
     private function buildField($num, $label, $description) {

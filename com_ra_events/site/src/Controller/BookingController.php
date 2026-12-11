@@ -22,6 +22,14 @@
  * 09/12/26 RH removed Mark as paid/unpaid button and tasks: payments are recorded in com_ra_treasurer;
  *             Paid count and status use amount_paid
  * 09/12/26 RH action buttons stay on one row; Status column shows just the badge
+ * 11/12/26 CB newBooking: the organiser or a Super User books someone else, chosen on the form;
+ *             New Booking button at the top of showBookings
+ * 11/12/26 CB makeBooking (without a token) and joinWaitlist: only your own booking, unless you are the organiser
+ *             or a Super User (new booking) or may manage the event (existing booking)
+ * 11/12/26 CB task unconfirmBooking (POST with token): Confirmed back to Provisional, emails the person
+ *             booked; Make provisional icon on Confirmed rows of showBookings;
+ *             showBooking only for the person booked or someone who may manage the event, shows amount paid
+ * 11/12/26 CB selectUsers removed (superseded by New Booking); makeBooking comment updated
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -35,6 +43,7 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Router\Route;
+use Joomla\CMS\Uri\Uri;
 use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
 use Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
 use Ramblers\Component\Ra_events\Site\Helpers\IceHelper;
@@ -80,6 +89,21 @@ class BookingController extends FormController {
         $this->returnToBookings($booking->event_id);
     }
 
+    /**
+     * Make provisional icon on the list of bookings: a Confirmed booking back to Provisional
+     */
+    public function unconfirmBooking() {
+        $this->checkToken('post');
+        $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
+        if ((int) $booking->state === 1) {
+            $this->bookingHelper->unconfirmBooking($booking->id);
+            $this->app->enqueueMessage('Booking changed to Provisional', 'message');
+        } else {
+            $this->app->enqueueMessage('Only a Confirmed booking can be made Provisional', 'warning');
+        }
+        $this->returnToBookings($booking->event_id);
+    }
+
     public function confirmBooking() {
         $this->checkToken('post');
         $booking = $this->bookingHelper->requireManageBooking($this->input->post->getInt('id', 0));
@@ -94,6 +118,9 @@ class BookingController extends FormController {
         $menu_id = $this->app->input->getInt('Itemid', '0');
         $event_id = $this->app->input->getInt('event_id', '0');
         $user_id = $this->app->input->getInt('user_id', '0');
+        // Same rules as a new booking: yourself, or someone else if organiser or Super User
+        $new = 0;
+        $this->checkMakeBookingAccess($new, $event_id, $user_id);
         $id = $this->lookupBooking($event_id, $user_id);
 
         $this->app->setUserState('com_ra_events.bookingform.id', $id);
@@ -101,6 +128,7 @@ class BookingController extends FormController {
         $this->app->setUserState('com_ra_events.bookingform.user_id', $user_id);
         $this->app->setUserState('com_ra_events.bookingform.callback', '');
         $this->app->setUserState('com_ra_events.bookingform.waitlist', 1);
+        $this->app->setUserState('com_ra_events.bookingform.select_user', 0);
 
         $target = 'index.php?option=com_ra_events&view=bookingform&Itemid=' . $menu_id;
         $target .= '&event_id=' . $event_id . '&id=' . $id;
@@ -153,13 +181,42 @@ class BookingController extends FormController {
         }
     }
 
+    /**
+     * makeBooking without a token takes the booking, event and user from the link, so check
+     * the current user may act on them. An existing booking: your own, or one on an event you
+     * may manage (as for the Edit button on the list of bookings). A new booking: for yourself,
+     * or for someone else if you are the organiser or a Super User (as for New Booking).
+     * The event and user are taken from the existing booking, not from the link.
+     */
+    private function checkMakeBookingAccess(&$id, &$event_id, &$user_id) {
+        $current = (int) $this->current_user_id;
+        if ($id > 0) {
+            $sql = 'SELECT event_id, user_id FROM #__ra_bookings WHERE id=' . (int) $id;
+            $booking = $this->toolsHelper->getItem($sql);
+            if (is_null($booking)) {
+                throw new \Exception('Booking not found', 404);
+            }
+            if ((int) $booking->user_id !== $current && !$this->bookingHelper->canManageEvent($booking->event_id)) {
+                throw new \Exception('You can only change your own booking', 403);
+            }
+            $event_id = (int) $booking->event_id;
+            $user_id = (int) $booking->user_id;
+            return;
+        }
+        if ($user_id == 0) {
+            $user_id = $current;
+        }
+        if ((int) $user_id !== $current && !$this->bookingHelper->canBookForOthers($event_id)) {
+            throw new \Exception('Only the organiser can make bookings for other people', 403);
+        }
+    }
+
     public function makeBooking() {
         /*
-         * This is invoked from four places:
+         * This is invoked from three places:
          * From processEmail (following a link embedded into an email)]
          * From the display of a single booking (via BookingHelper->showBookings)
          * From the display of existing bookings (task=booking.showBookings)
-         * From the view profiles (when selecting users)
          */
         $menu_id = $this->app->input->getInt('Itemid', '0');
         $token = $this->app->input->getCmd('token', '');
@@ -171,6 +228,7 @@ class BookingController extends FormController {
             $event_id = $this->app->input->getInt('event_id', '0');
             $user_id = $this->app->input->getInt('user_id', '0');
             $callback = $this->app->input->getWord('callback', '');
+            $this->checkMakeBookingAccess($id, $event_id, $user_id);
         } else {
             echo "makeBooking: token is $token<br>";
             $bookingHelper = new BookingHelper;
@@ -203,10 +261,48 @@ class BookingController extends FormController {
         $this->app->setUserState('com_ra_events.bookingform.event_id', $event_id);
         $this->app->setUserState('com_ra_events.bookingform.user_id', $user_id);
         $this->app->setUserState('com_ra_events.bookingform.callback', $callback);
+        $this->app->setUserState('com_ra_events.bookingform.select_user', 0);
 
 // redirect to edit form
         $target = 'index.php?option=com_ra_events&view=bookingform&Itemid=' . $menu_id;
         $target .= '&event_id=' . $event_id . '&id=' . $id . '&token=' . $token;
+        $this->setRedirect(Route::_($target, false));
+        $this->redirect();
+    }
+
+    /**
+     * New Booking button (event page and list of bookings): the organiser or a Super User
+     * books someone else onto the event, choosing the person on the booking form
+     */
+    public function newBooking() {
+        if ($this->current_user_id == 0) {
+            throw new \Exception('You must be logged on to make a booking', 403);
+        }
+        $event_id = $this->app->input->getInt('event_id', 0);
+        $menu_id = $this->app->input->getInt('Itemid', 0);
+        $callback = $this->app->input->getWord('callback', '');
+        if (!$this->bookingHelper->canBookForOthers($event_id)) {
+            throw new \Exception('Only the organiser can make bookings for other people', 403);
+        }
+        $sql = 'SELECT bookable, state, event_date FROM #__ra_events WHERE id=' . $event_id;
+        $event = $this->toolsHelper->getItem($sql);
+        if (is_null($event) || $event->bookable == 0 || $event->state != 1
+                || new \DateTime($event->event_date) < new \DateTime('today')) {
+            throw new \Exception('This event is not open for bookings', 403);
+        }
+
+// event_id cannot be passed to the view directly, so it is stored in the State
+        $this->app->setUserState('com_ra_events.bookingform.id', 0);
+        $this->app->setUserState('com_ra_events.edit.booking.id', 0);
+        $this->app->setUserState('com_ra_events.edit.booking.data', null);
+        $this->app->setUserState('com_ra_events.bookingform.event_id', $event_id);
+        $this->app->setUserState('com_ra_events.bookingform.user_id', 0);
+        $this->app->setUserState('com_ra_events.bookingform.callback', $callback === 'showBookings' ? 'showBookings' : '');
+        $this->app->setUserState('com_ra_events.bookingform.waitlist', 0);
+        $this->app->setUserState('com_ra_events.bookingform.select_user', 1);
+
+        $target = 'index.php?option=com_ra_events&view=bookingform&Itemid=' . $menu_id;
+        $target .= '&event_id=' . $event_id . '&id=0';
         $this->setRedirect(Route::_($target, false));
         $this->redirect();
     }
@@ -324,39 +420,17 @@ class BookingController extends FormController {
         $this->returnToBookings($booking->event_id);
     }
 
-    public function selectUsers() {
-        $event_id = $this->app->input->getInt('event_id', '0');
-        $menu_id = $this->app->input->getInt('Itemid', '0');
-
-        // Check if event is in the future
-        $sql = 'SELECT event_date FROM #__ra_events WHERE id=' . $event_id;
-        $event = $this->toolsHelper->getItem($sql);
-        if (!is_null($event)) {
-            $event_date = new \DateTime($event->event_date);
-            $today = new \DateTime('today');
-            if ($event_date < $today) {
-                Factory::getApplication()->enqueueMessage('Cannot select users for past events', 'error');
-                $target = 'index.php?option=com_ra_events&task=booking.showBookings&event_id=' . $event_id;
-                $target .= '&Itemid=' . $menu_id;
-                $this->setRedirect(Route::_($target, false));
-                $this->redirect();
-                return;
-            }
-        }
-
-// event_id cannot be passed to the view directly, so it is stored in the State
-        $this->app->setUserState('com_ra_events.profiles.event_id', $event_id);
-        $this->app->setUserState('com_ra_events.profiles.menu_id', $menu_id);
-// redirect to selection form
-        $target = 'index.php?option=com_ra_events&view=profiles&Itemid=' . $menu_id;
-        $this->setRedirect(Route::_($target, false));
-        $this->redirect();
-    }
-
     public function showBooking() {
         $booking_id = $this->app->input->getInt('id', '0');
+        if ($this->current_user_id == 0) {
+            // Usually reached from a link in an email: log in, then come back here
+            $return = urlencode(base64_encode(Uri::getInstance()->toString()));
+            $this->app->enqueueMessage('Please log in to see this booking', 'warning');
+            $this->setRedirect(Route::_('index.php?option=com_users&view=login&return=' . $return, false));
+            $this->redirect();
+        }
         $bookingHelper = new BookingHelper;
-        $sql = 'SELECT b.event_id, p.preferred_name ';
+        $sql = 'SELECT b.event_id, b.user_id, b.state, b.amount_paid, p.preferred_name ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
         $sql .= 'LEFT JOIN #__contact_details AS c ON c.id = e.contact_id ';
@@ -365,9 +439,18 @@ class BookingController extends FormController {
         $item = $this->toolsHelper->getItem($sql);
         if (is_null($item)) {
             echo 'No details found for booking ' . $booking_id . '<br>';
+        } elseif (!$bookingHelper->canViewBooking($item->user_id, $item->event_id)) {
+            throw new \Exception('You are not authorised to see this booking', 403);
         } else {
-            echo 'Hi ' . $item->preferred_name . '<br>';
+            if ((int) $item->user_id === (int) $this->current_user_id) {
+                echo 'Hi ' . $item->preferred_name . '<br>';
+            } else {
+                echo '<h3>Booking for ' . htmlspecialchars((string) $item->preferred_name, ENT_QUOTES, 'UTF-8') . '</h3>';
+            }
             echo $bookingHelper->getBookingDetails($booking_id);
+            // Recorded in RA Treasurer: blank if nothing recorded; zero means paid then refunded
+            $paid = BookingHelper::money($item->amount_paid);
+            echo 'Amount paid: <b>' . $paid . '</b><br>';
             $target = 'index.php?option=com_ra_events&view=event&id=' . $item->event_id;
             echo $this->toolsHelper->buildButton($target, 'Show Event',false,'grey') ;
         }
@@ -391,7 +474,8 @@ class BookingController extends FormController {
         $print = $this->app->input->getWord('print', 'N');
 // Set up callback so after editing a booking, control passes back to here
         $this->app->setUserState('com_ra_events.event.callback', 'showBookings');
-        $sql = 'SELECT e.id, e.title, e.booking1, e.booking2, e.event_date, e.requires_payment, e.max_bookings, e.requires_ice, c.user_id ';
+        $sql = 'SELECT e.id, e.title, e.booking1, e.booking2, e.event_date, e.requires_payment, e.max_bookings, e.requires_ice, c.user_id, ';
+        $sql .= 'e.bookable, e.state AS event_state ';
         $sql .= 'FROM #__ra_events AS e ';
         $sql .= 'INNER JOIN #__contact_details AS c ON c.id = e.contact_id ';
         $sql .= 'WHERE e.id=' . $event_id;
@@ -403,6 +487,12 @@ class BookingController extends FormController {
         $today = new \DateTime('today');
         $is_future_event = ($event_date >= $today);
         echo '<h2>Bookings for ' . $title . '</h2>';
+        if ($print == 'N' && $is_future_event && $item->bookable == 1 && $item->event_state == 1
+                && $this->bookingHelper->canBookForOthers($event_id)) {
+            $target_new = 'index.php?option=com_ra_events&task=booking.newBooking&event_id=' . $event_id;
+            $target_new .= '&callback=showBookings&Itemid=' . $menu_id;
+            echo '<div class="ra-event-actions">' . $this->toolsHelper->buildButton($target_new, 'New Booking', false, 'darkgreen') . '</div>';
+        }
 
         $canEdit = false;
         if ($print == 'N') {
@@ -581,6 +671,8 @@ class BookingController extends FormController {
                     $actions .= $this->bookingHelper->iconTaskButton('booking.confirmBooking', $post, 'icon-ok', 'Confirm booking', 'ra-green');
                 } elseif ($row->state == 1) {
                     $actions .= $this->bookingHelper->iconTaskButton('booking.resendConfirmation', $post, 'icon-envelope', 'Resend confirmation', 'ra-orange');
+                    $actions .= $this->bookingHelper->iconTaskButton('booking.unconfirmBooking', $post, 'icon-undo', 'Make provisional', 'ra-dark',
+                            'Change this booking back to Provisional? The person booked will be told by email.');
                 }
                 if ($row->state == 0 || $row->state == 1 || $row->state == -1) {
                     $actions .= $this->bookingHelper->iconTaskButton('booking.cancelBooking', $post, 'icon-trash', 'Cancel booking', 'ra-red', 'Are you sure you want to cancel this booking?');

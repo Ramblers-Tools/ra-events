@@ -28,17 +28,12 @@
            label="custom2" />    
     <field
         name="user_id"
-        type="sql"
+        type="rauser"
+        addfieldprefix="Ramblers\Component\Ra_tools\Site\Field"
+        all_groups="true"
         label="User"
-        sql_select="p.id, preferred_name"
-        sql_join="#__users AS u ON u.id = p.id" 
-        sql_from="`#__ra_profiles`AS p" 
-        sql_fwhere="u.block=0" 
-        sql_order="preferred_name" 
-        key_field="id" 
-        value_field="preferred_name"
         required="true"
-    />        
+    />
     <field name="num_places" default="1" type="radio" required="true" 
            label="Places" 
            description="Number of places">

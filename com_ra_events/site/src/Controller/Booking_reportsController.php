@@ -5,6 +5,8 @@
  * 09/11/26 CB byBookingDate, histogram reports
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB waitingList: Confirm/Cancel as POST with token, organiser or editor only
+ * 11/12/26 CB checkAccess enforced (it always allowed access): the organiser or an editor
+ *             (BookingHelper::canManageEvent); showMenu checked too
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -282,19 +284,23 @@ class Booking_reportsController extends FormController {
         echo $this->toolsHelper->backButton($this->back . $event_id);
     }
 
-    private function checkAccess() {
-        // Ensure the current user has access permission to view this data
-        /*
-          Either they should be a superuser
-          Or member of security group com_ra_events
-          Or they must be the organiser of the Event
-         */
-        if (1) {  //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
-            return true;
-        } else {
-            $this->app->enqueueMessage('You are not authorised to view this data');
-            return false;
+    /**
+     * Booking reports hold members' personal details, so only the organiser of the event,
+     * or anyone with core.edit on com_ra_events (which includes Super Users and the group
+     * given that permission), may see them - the rule in BookingHelper::canManageEvent.
+     * Throws a 403 otherwise; the event is the one in the request (id) unless given.
+     */
+    private function checkAccess($event_id = null) {
+        if ($event_id === null) {
+            $event_id = $this->app->input->getInt('id', 0);
         }
+        if (!$this->user || (int) $this->user->id <= 0) {
+            throw new \Exception('You must be logged on to see booking reports', 403);
+        }
+        if (!$this->bookingHelper->canManageEvent($event_id)) {
+            throw new \Exception('You are not authorised to view this data', 403);
+        }
+        return true;
     }
 
     private function checkCustom($event) {
@@ -534,11 +540,9 @@ class Booking_reportsController extends FormController {
     }
 
     public function showMenu() {    // task=booking_reports.showMenu&id=
-        if (!$this->user || (int) $this->user->id <= 0) {
-            throw new \Exception('You must be logged on to access this function');
-        }
 //        echo $this->breadcrumbs . '<br>';
         $event_id = $this->app->input->getInt('id', '0');
+        $this->checkAccess($event_id);
         $event = $this->lookupEvent($event_id);
         // See if custom fields have been defined
         $this->checkCustom($event);

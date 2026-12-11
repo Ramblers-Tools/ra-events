@@ -12,6 +12,9 @@
  * 29/09/25 CB check for cancel when creating a booking from an email
  * 01/11/25 CB correct redirection
  * 08/12/25 CB correct display of year on confirm
+ * 11/12/26 CB New Booking (select_user): user_id from the form, checked against the organiser's rights
+ * 11/12/26 CB message says Booking created for a new booking (none if the model returned an existing one)
+ * 11/12/26 CB profiles callback removed with Select Users
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -50,18 +53,15 @@ class BookingformController extends FormController {
         // from creating a booking via link in an email - return to list of evemts
         // By a user starting to book - return to the event form
         // By the organiser starting to make a change - returm to list of booking
-        // By the organiser select a profile, then quitting
         $callback = $this->app->getUserState('com_ra_events.bookingform.callback');
+        $this->app->setUserState('com_ra_events.bookingform.select_user', 0);
 //      event_id cannot be passed to the view directly, so it is stored in the State
         $event_id = $this->app->getUserState('com_ra_events.bookingform.event_id', 0);
         if ($event_id == 0) {
             throw new \Exception("Can't find event number", 403);
         }
 
-        if ($callback == 'profiles') {
-//            $event_id = $this->app->getUserState('com_ra_events.bookingform.event_id', 0);
-            $url = 'index.php?option=com_ra_events&view=profiles&event_id=' . $event_id;
-        } elseif ($callback == 'showBookings') {
+        if ($callback == 'showBookings') {
             $url = 'index.php?option=com_ra_events&task=booking.showBookings&event_id=' . $event_id;
         } elseif ($callback == 'email') {
             $url = 'index.php';
@@ -146,6 +146,7 @@ class BookingformController extends FormController {
 
         // Set the event id for use by the booking form
         $this->app->setUserState('com_ra_events.bookingform.event_id', $event_id);
+        $this->app->setUserState('com_ra_events.bookingform.select_user', 0);
 
         // Get the model.
         $model = $this->getModel('Bookingform', 'Site');
@@ -161,6 +162,20 @@ class BookingformController extends FormController {
         }
         // Redirect to the edit screen.
         $this->setRedirect(Route::_('index.php?option=com_ra_events&view=bookingform&layout=edit', false));
+    }
+
+    /**
+     * A booking can be made for a user who is not blocked and has an RA profile
+     */
+    private function isBookableUser($user_id) {
+        if ($user_id <= 0) {
+            return false;
+        }
+        $sql = 'SELECT COUNT(*) FROM #__users AS u ';
+        $sql .= 'INNER JOIN #__ra_profiles AS p ON p.id = u.id ';
+        $sql .= 'WHERE u.block=0 AND u.id=' . (int) $user_id;
+        $toolsHelper = new ToolsHelper;
+        return (int) $toolsHelper->getValue($sql) === 1;
     }
 
     private function lookupEvent($booking_id) {
@@ -295,7 +310,31 @@ class BookingformController extends FormController {
         $callback = Factory::getApplication()->getUserState('com_ra_events.bookingform.callback', '');
         $event_id = $this->app->getUserState('com_ra_events.bookingform.event_id', 0);
         //       echo "user $user_id<br>";
+        $selectUser = (int) $this->app->getUserState('com_ra_events.bookingform.select_user', 0) === 1
+                && (int) $this->app->getUserState('com_ra_events.edit.booking.id', 0) === 0;
+        if ($selectUser) {
+            // New Booking by the organiser: the person was chosen on the form
+            $bookingHelper = new BookingHelper;
+            if (!$bookingHelper->canBookForOthers($event_id)) {
+                throw new \Exception('Only the organiser can make bookings for other people', 403);
+            }
+            $user_id = (int) ($data['user_id'] ?? 0);
+            if (!$this->isBookableUser($user_id)) {
+                $this->app->enqueueMessage('Please choose a person who has an RA profile and is not blocked', 'error');
+                $this->app->setUserState('com_ra_events.edit.booking.data', $this->input->get('jform', array(), 'ARRAY'));
+                $this->setRedirect(Route::_('index.php?option=com_ra_events&view=bookingform&id=0', false));
+                $this->redirect();
+            }
+        }
         $data['user_id'] = (int) $user_id;
+        // A new booking, unless this person already has one (the model then hands that one
+        // back with its own warning, so no success message is wanted)
+        $isNew = empty($data['id']);
+        $alreadyBooked = false;
+        if ($isNew) {
+            $bookingHelper = new BookingHelper;
+            $alreadyBooked = $bookingHelper->activeBookingId($event_id, $data['user_id']) > 0;
+        }
         // Attempt to save the data.
         // Extra processing to send emails etc. is done in the save function of the Model
         $return = $model->save($data);
@@ -322,9 +361,8 @@ class BookingformController extends FormController {
         if ($return) {
             $model->checkin($return);
         }
-        // Should say created/updated as appropriate
-        if (!empty($return)) {
-            $this->setMessage(Text::_('Booking updated'));
+        if (!empty($return) && !$alreadyBooked) {
+            $this->setMessage($isNew ? 'Booking created' : 'Booking updated');
         }
 
         if ($event_id == 0) {
@@ -333,11 +371,10 @@ class BookingformController extends FormController {
 
         // Redirect as appropriate
         if ($callback == 'showBookings') {
-            $target = 'index.php?option=com_ra_events&Itemid=&task=booking.showBookings&event_id=' . $event_id;
-            $target .= '&Itemid=' . $menu->id;
+            // $menu was never set here; use the menu item the event was shown under
+            $target = 'index.php?option=com_ra_events&task=booking.showBookings&event_id=' . $event_id;
+            $target .= '&Itemid=' . (int) $this->app->getUserState('com_ra_events.event.menu_id', 0);
 //        $this->app->enqueueMessage('Redirecting to ' . $target, 'info');
-        } elseif ($callback == 'profiles') {
-            $target = 'index.php?option=com_ra_events&view=profiles';
         } elseif ($callback == 'email') {
             $target = 'index.php?option=com_ra_events&task=bookingform.confirm';
         } else {
@@ -352,6 +389,7 @@ class BookingformController extends FormController {
 
         // Flush the data from the session.
         $this->app->setUserState('com_ra_events.edit.booking.data', null);
+        $this->app->setUserState('com_ra_events.bookingform.select_user', 0);
 
         // Invoke the postSave method to allow for the child class to access the model.
         $this->postSaveHook($model, $data);

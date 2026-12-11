@@ -26,6 +26,13 @@
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB remove diagnostic displays
  * 29/11/26 CB canManageBooking, iconTaskButton (POST form with token)
+ * 11/12/26 CB canBookForOthers; New Booking button for the organiser or a Super User
+ * 11/12/26 CB sendAcknowledgement: the booker is always sent the acknowledgement; if the event's
+ *             contact has no linked user, use the contact's own email or warn and skip the organiser
+ * 11/12/26 CB unconfirmBooking: a Confirmed booking back to Provisional, emails the person booked;
+ *             canViewBooking: the person booked, or anyone who may manage the event
+ * 11/12/26 CB Select Users button removed (superseded by New Booking)
+ * 11/12/26 CB Show emails button and unused showEmails removed (superseded by Show Reports)
 */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -207,6 +214,24 @@ class BookingHelper {
     }
 
     /**
+     * The event organiser (the user linked to the event's contact) or a Super User may
+     * book someone else onto an event - the same rules as createBooking
+     */
+    public function canBookForOthers($event_id) {
+        if ($this->current_user_id == 0) {
+            return false;
+        }
+        if ($this->toolsHelper->isSuperuser()) {
+            return true;
+        }
+        $sql = 'SELECT c.user_id FROM #__ra_events AS e ';
+        $sql .= 'INNER JOIN #__contact_details AS c ON c.id = e.contact_id ';
+        $sql .= 'WHERE e.id=' . (int) $event_id;
+        $organiser = (int) $this->toolsHelper->getValue($sql);
+        return ($organiser > 0) && ($organiser === (int) $this->current_user_id);
+    }
+
+    /**
      * Returns the booking (id, event_id, user_id, state) if the current user may manage it,
      * otherwise throws a 403
      */
@@ -306,6 +331,33 @@ class BookingHelper {
 //        echo $sql;
         $this->toolsHelper->executeCommand($sql);
         $this->sendTransitionEmail($id, 'confirmed');
+    }
+
+    /**
+     * Put a Confirmed booking back to Provisional, clearing who confirmed it and when
+     */
+    public function unconfirmBooking($id) {
+        if ($this->current_user_id == 0) {
+            throw new \Exception('You must be logged in to change a booking', 403);
+        }
+        $sql = 'UPDATE #__ra_bookings SET state=0, confirmed_by=0, confirmed=NULL ';
+        $sql .= 'WHERE id=' . (int) $id . ' AND state=1';
+        $this->toolsHelper->executeCommand($sql);
+        $this->sendTransitionEmail($id, 'provisional');
+    }
+
+    /**
+     * A booking may be seen by the person booked, or by anyone who may manage the event
+     * (the organiser or anyone with core.edit - see canManageEvent)
+     */
+    public function canViewBooking($user_id, $event_id) {
+        if ($this->current_user_id == 0) {
+            return false;
+        }
+        if ((int) $user_id === (int) $this->current_user_id) {
+            return true;
+        }
+        return $this->canManageEvent($event_id);
     }
 
     public function countActiveBookings($event_id) {
@@ -939,6 +991,12 @@ class BookingHelper {
                 $subject = 'Your booking for ' . $item->title . ' has been cancelled';
                 $intro = 'Your booking has been cancelled.';
                 break;
+            case 'provisional':
+                $record_type = '2';
+                $subject = 'Your booking for ' . $item->title . ' is now provisional';
+                $intro = 'Your booking has been changed from confirmed back to provisional. '
+                        . 'The organiser will let you know when it is confirmed again.';
+                break;
             case 'waitlisted':
                 $record_type = '8';
                 $subject = 'You have been added to the waiting list for ' . $item->title;
@@ -1018,18 +1076,22 @@ class BookingHelper {
         $sql = 'SELECT b.state, b.user_id, b.event_id, b.created, b.confirmed, b.cancelled, ';
         $sql .= 'e.title, e.event_date, ';
         $sql .= 'e.booking_info, e.max_bookings,e.booking1, e.booking2, ';
-        $sql .= 'c.name AS `organiser`, p.preferred_name, u.email ';
+        $sql .= 'c.name AS `organiser`, c.email_to, p.preferred_name, u.email ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id=b.event_id ';
-        $sql .= 'INNER JOIN #__contact_details AS c ON c.id=e.contact_id ';
-        $sql .= 'INNER JOIN #__ra_profiles AS p ON p.id = c.user_id ';
-        $sql .= 'INNER JOIN #__users AS u ON u.id=c.user_id ';
-        $sql .= 'WHERE b.id=' . $booking_id;
+        // The organiser may be missing or not linked to a user: still acknowledge the booking
+        $sql .= 'LEFT JOIN #__contact_details AS c ON c.id=e.contact_id ';
+        $sql .= 'LEFT JOIN #__ra_profiles AS p ON p.id = c.user_id ';
+        $sql .= 'LEFT JOIN #__users AS u ON u.id=c.user_id ';
+        $sql .= 'WHERE b.id=' . (int) $booking_id;
         $item = $this->toolsHelper->getItem($sql);
         if (is_null($item)) {
             Factory::getApplication()->enqueueMessage('Booking not found for id ' . $booking_id, 'error');
             return false;
         }
+        // Organiser's email: their linked user's, otherwise the contact record's own
+        $item->email = trim((string) $item->email) !== '' ? $item->email : trim((string) $item->email_to);
+        $item->organiser = (string) $item->organiser;
 // get name and email of the booker
         $sql = 'SELECT p.preferred_name, u.email ';
         $sql .= 'FROM #__ra_profiles AS p ';
@@ -1060,6 +1122,12 @@ class BookingHelper {
 
         if ($mode == 1) {
             return true; // Only send acknowledgement to booker
+        }
+        if ($item->email === '') {
+            Factory::getApplication()->enqueueMessage('The organiser was not notified: the event\'s contact'
+                    . ($item->organiser === '' ? '' : ' (' . $item->organiser . ')')
+                    . ' has no linked user or email address', 'warning');
+            return true;
         }
 //=============================================================================
         // Send a message to the event organiser
@@ -1135,7 +1203,6 @@ class BookingHelper {
             $body .= 'Provisional places: ' . $provisional;
         }
         $body .= '<br>Waitlisted places: ' . $waitlisted;
-        echo '<br>';
         //       if ($provisional > 0) {
         //           $body .= 'Logon to confirm these provisional bookings<br>';
         //       }
@@ -1160,7 +1227,6 @@ class BookingHelper {
                 ->set('state =1')
                 ->set('created =' . $db->quote($date))
                 ->set('created_by =' . $db->quote($user_id));
-        echo $query;
         $db->setQuery($query);
         $return = $db->execute();
 //        die;
@@ -1267,42 +1333,10 @@ class BookingHelper {
             $link = $target . '&task=booking.showBookings&event_id=' . $event_id;
             $action_buttons .= $this->toolsHelper->buildButton($link, 'Show Bookings', false, 'teal');
         }
-// See if current user is the organiser
-// if so, show link to list members who have booked
-        if (($this->current_user_id == $event->user_id) || ($this->canDo->get('core.edit'))) {
-// See in any emails have been sent or received
-            $sql = 'SELECT COUNT(id) FROM #__ra_emails ';
-            $sql .= 'WHERE sub_system="RA Events" ';
-            $sql .= 'AND ref=' . $event_id . ' ';
-            $email_count = $this->toolsHelper->getValue($sql);
-            if ($email_count > 0) {
-                $label = 'Show ' . $email_count . ' emails';
-                $link = 'index.php?option=com_ra_events&Itemid=' . $menu_id;
-                $link .= '&task=event.showEmails&id=' . $event_id;
-                $link .= '&Itemid=' . $menu_id;
-                $link .= '&callback=' . $callback;
-                $action_buttons .= $this->toolsHelper->buildButton($link, $label, false, 'sunset');
-            }
-
-            if ($is_future_event && $is_open) {
-                $select = $target . '&task=booking.selectUsers&event_id=' . $event_id;
-                $action_buttons .= $this->toolsHelper->buildButton($select, 'Select Users');
-            }
-//            if ($tot_bookings > 0) {
-//                if ($this->item->emails_outstanding > 0){
-//                    echo 'email button<br>';
-//                    echo $this->emailButton($this->item->id);
-//                }
-//                $label = 'Send email';
-//                 $link = 'index.php?option=com_ra_events&Itemid=' . $menu_id;
-//                $link .= '&view=mailshotform';
-//                $link .= '&id=0&event_id=' . $event_id;
-//                $details .= $this->toolsHelper->buildButton($link, $label, True, 'orange');
-//                $label = 'Show Reports';
-//                $link = 'index.php?option=com_ra_events&Itemid=' . $menu_id;
-//                $link .= '&task=event.bookingReports&id=' . $event_id;
-//                $details .= $this->toolsHelper->buildButton($link, $label, False, 'darkgreen');
-//            }
+        // The organiser or a Super User can book someone else onto the event
+        if ($is_future_event && $is_open && $this->canBookForOthers($event_id)) {
+            $new = $target . '&task=booking.newBooking&event_id=' . $event_id;
+            $action_buttons = $this->toolsHelper->buildButton($new, 'New Booking', false, 'darkgreen') . $action_buttons;
         }
         if ($action_buttons != '') {
             $details .= '<div class="ra-event-actions">' . $action_buttons . '</div>';
@@ -1405,22 +1439,6 @@ class BookingHelper {
             $details .= $this->toolsHelper->imageButton('D', $link);
         }
         return $details;
-    }
-
-    public function showEmails($event_id) {
-        $sql = 'SELECT record_type, date_sent, title ';
-        $sql .= 'FROM #__ra_emails ';
-        $sql .= 'WHERE sub_system="RA Events" ';
-        $sql .= 'AND ref=' . $event_id . ' ';
-        $sql .= 'ORDER BY record_type ';
-        $this->toolsHelper->showQuery($sql);
-        return;
-        $emails = $this->toolsHelper->getRows($sql);
-        if (count($emails) > 0) {
-            foreach ($emails as $email) {
-                echo $email->date_sent;
-            }
-        }
     }
 
     /**

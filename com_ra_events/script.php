@@ -11,6 +11,8 @@
  * 03/08/25 CB delete forms social.xml etc
  * 17/10/25 CB message if unable to delete file/folder
  * 02/11/25 CB dependent on Tools 3.4.4 (emails for event attendees)
+ * 11/12/26 CB dependent on Tools 4.5.3 (user picker for all groups, used by booking form)
+ * 11/12/26 CB on update, remove the front-end Select Users files (superseded by New Booking)
  */
 
 \defined('_JEXEC') or die;
@@ -342,6 +344,27 @@ class Com_Ra_eventsInstallerScript {
 
         echo '<p>com_ra_events is now at ' . $this->getVersion() . '</p>';
 
+        // Select Users (the front-end list of profiles) was removed in 2.20.9, superseded
+        // by New Booking. An update leaves old files in place, so remove them here.
+        if ($type == 'update' && version_compare($this->current_version, '2.20.8', 'le')) {
+            $obsolete = [
+                '/components/com_ra_events/src/Controller/ProfilesController.php',
+                '/components/com_ra_events/src/Model/ProfilesModel.php',
+                '/components/com_ra_events/src/View/Profiles',
+                '/components/com_ra_events/tmpl/profiles',
+                '/components/com_ra_events/forms/filter_profiles.xml',
+            ];
+            foreach ($obsolete as $path) {
+                if (is_dir(JPATH_SITE . $path)) {
+                    Folder::delete(JPATH_SITE . $path);
+                    echo $path . ' deleted<br>';
+                } elseif (is_file(JPATH_SITE . $path)) {
+                    File::delete(JPATH_SITE . $path);
+                    echo $path . ' deleted<br>';
+                }
+            }
+        }
+
         if ($reconfigure_message == true) {
             $this->red('Please review and update the configuration settings for com_ra_events.');
         }
@@ -391,7 +414,7 @@ class Com_Ra_eventsInstallerScript {
             return false;
         }
 
-        $tools_required = '3.5.7';
+        $tools_required = '4.5.3';
         $tools_version = $this->getVersion('com_ra_tools');
         echo 'Version ' . $tools_required . ' of com_ra_tools required';
         if (version_compare($tools_version, $tools_required, 'ge')) {

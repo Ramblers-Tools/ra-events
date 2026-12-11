@@ -7,6 +7,7 @@
  * 22/09/25 CB show fields custom1 and custom2
  * 28/09/25 CB show Terms
  * 23/11/26 CB change label of guest_count dropdown
+ * 11/12/26 CB New Booking: choose the person with the user picker; otherwise user_id is hidden
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -60,6 +61,15 @@ echo $this->intro;
 
         <?php echo $this->form->getInput('created_by'); ?>
         <?php echo $this->form->getInput('modified_by'); ?>
+        <?php
+        if ($this->selectUser) {
+            // New Booking by the organiser: choose who the booking is for
+            echo $this->form->renderField('user_id');
+        } else {
+            // The person is already known (and is taken from the session when saving)
+            echo '<input type="hidden" name="jform[user_id]" value="' . (int) $this->user_id . '" />';
+        }
+        ?>
         <div class="control-group">
             <?php
             $sql = 'SELECT booking1, booking1_hint, booking2, booking2_hint, ';
@@ -69,7 +79,7 @@ echo $this->intro;
             $isMultiGuestEvent = ($event->multi_guest_enabled == 1);
 
             // This event asks for an emergency contact - nudge, but never block the booking
-            if ($event->requires_ice == 1) {
+            if ($event->requires_ice == 1 && !$this->selectUser) {
                 $iceHelper = new IceHelper;
                 if (is_null($iceHelper->getForUser($this->user_id))) {
                     $ice_link = 'index.php?option=com_ra_events&view=ice';
@@ -111,7 +121,7 @@ echo $this->intro;
                 $existingGuestCount = count($existingGuests);
                 ?>
                 <div class="control-group">
-                    <div class="control-label"><label for="guest_count">Number of additional guests (excluding you)</label></div>
+                    <div class="control-label"><label for="guest_count">Number of additional guests (excluding <?php echo $this->selectUser ? 'the person booked' : 'you'; ?>)</label></div>
                     <div class="controls">
                         <select name="guest_count" id="guest_count">
                             <?php for ($i = 0; $i <= $guestCap; $i++): ?>
@@ -193,7 +203,7 @@ echo $this->intro;
                 <input type="hidden" name="jform[state]" value="<?php echo $state_value; ?>" />
             <?php endif; ?>
             <?php
-            if ($this->item->id == 0) {
+            if ($this->item->id == 0 && !$this->selectUser) {
                 echo $this->form->renderField('terms');
                 $target = 'index.php?option=com_ra_events&view=bookingform&layout=terms';
                 echo 'Click to view the full' . $toolsHelper->buildLink($target, 'Terms and Conditions', true) . '.' . '<br>';
