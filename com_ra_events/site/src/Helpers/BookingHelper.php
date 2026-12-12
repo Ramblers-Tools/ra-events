@@ -26,6 +26,15 @@
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB remove diagnostic displays
  * 29/11/26 CB canManageBooking, iconTaskButton (POST form with token)
+ * 07/12/26 CB encodeToken / decodeToken use com_ra_tools TokenHelper (encrypted), replacing encode / decode
+ * 07/12/26 CB deleted validateUser (data load uses com_ra_tools PersonHelper)
+ * 11/12/26 CB canBookForOthers; New Booking button for the organiser or a Super User
+ * 11/12/26 CB sendAcknowledgement: the booker is always sent the acknowledgement; if the event's
+ *             contact has no linked user, use the contact's own email or warn and skip the organiser
+ * 11/12/26 CB unconfirmBooking: a Confirmed booking back to Provisional, emails the person booked;
+ *             canViewBooking: the person booked, or anyone who may manage the event
+ * 11/12/26 CB Select Users button removed (superseded by New Booking)
+ * 11/12/26 CB Show emails button and unused showEmails removed (superseded by Show Reports)
 */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -38,6 +47,7 @@ use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
 use Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
+use Ramblers\Component\Ra_tools\Site\Helpers\TokenHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsTable;
 
@@ -207,6 +217,24 @@ class BookingHelper {
     }
 
     /**
+     * The event organiser (the user linked to the event's contact) or a Super User may
+     * book someone else onto an event - the same rules as createBooking
+     */
+    public function canBookForOthers($event_id) {
+        if ($this->current_user_id == 0) {
+            return false;
+        }
+        if ($this->toolsHelper->isSuperuser()) {
+            return true;
+        }
+        $sql = 'SELECT c.user_id FROM #__ra_events AS e ';
+        $sql .= 'INNER JOIN #__contact_details AS c ON c.id = e.contact_id ';
+        $sql .= 'WHERE e.id=' . (int) $event_id;
+        $organiser = (int) $this->toolsHelper->getValue($sql);
+        return ($organiser > 0) && ($organiser === (int) $this->current_user_id);
+    }
+
+    /**
      * Returns the booking (id, event_id, user_id, state) if the current user may manage it,
      * otherwise throws a 403
      */
@@ -306,6 +334,33 @@ class BookingHelper {
 //        echo $sql;
         $this->toolsHelper->executeCommand($sql);
         $this->sendTransitionEmail($id, 'confirmed');
+    }
+
+    /**
+     * Put a Confirmed booking back to Provisional, clearing who confirmed it and when
+     */
+    public function unconfirmBooking($id) {
+        if ($this->current_user_id == 0) {
+            throw new \Exception('You must be logged in to change a booking', 403);
+        }
+        $sql = 'UPDATE #__ra_bookings SET state=0, confirmed_by=0, confirmed=NULL ';
+        $sql .= 'WHERE id=' . (int) $id . ' AND state=1';
+        $this->toolsHelper->executeCommand($sql);
+        $this->sendTransitionEmail($id, 'provisional');
+    }
+
+    /**
+     * A booking may be seen by the person booked, or by anyone who may manage the event
+     * (the organiser or anyone with core.edit - see canManageEvent)
+     */
+    public function canViewBooking($user_id, $event_id) {
+        if ($this->current_user_id == 0) {
+            return false;
+        }
+        if ((int) $user_id === (int) $this->current_user_id) {
+            return true;
+        }
+        return $this->canManageEvent($event_id);
     }
 
     public function countActiveBookings($event_id) {
@@ -470,142 +525,125 @@ class BookingHelper {
         return $this->toolsHelper->getValue($sql);
     }
 
-    public function decode($token, &$date, &$mode, &$user_id, &$event_id, $debug = False) {
-        /*
-          function decode($token, &$walk_id, &$user_id, &$id, &$days, &$mode, $debug = False) {
-         * Takes the string that has been obfuscated by function "encode",
-         *  and splits it into constituents
-         */
-        if ($debug) {
-            echo "<br>...helper/decode: " . $token . "<br>";
-        }
+    /*
+     * Tokens embedded in links sent by email, so that a User can book onto an Event
+     * without logging on. They are created and validated by com_ra_tools TokenHelper,
+     * which encrypts and authenticates them with the site's secret key, so they
+     * cannot be read, altered or forged.
+     *
+     * The token carries the event id, the id of the invited user and a function code.
+     * Events uses function codes TOKEN_FUNCTION_PREFIX . $mode (MailMan uses 30-35),
+     * so a token issued by another component is rejected.
+     *
+     * Modes: 1 Book a place
+     */
+    const TOKEN_FUNCTION_PREFIX = '0';
+    // Until this date (UTC), tokens in emails sent before the change to TokenHelper are still accepted
+    const LEGACY_TOKEN_CUTOFF = '2027-02-01 00:00:00';
 
-        $temp = $token;
-        $temp = strrev(substr($temp, 0, strlen($temp) - 1));
-        $chunks = "";
-        for ($i = 0; $i < strlen($temp); $i++) {
-            $char = substr($temp, $i, 1);
-            $chunks .= (hexdec($char) - 6);
+    /*
+     * Returns an object with event_id, user_id, mode, num_days (days since the token
+     * was issued) and legacy, or false if the token is not valid.
+     */
+    public function decodeToken($token) {
+        $tokenHelper = new TokenHelper;
+        $details = $tokenHelper->decodeToken($token);
+        if ($details === false) {
+            if (time() < strtotime(self::LEGACY_TOKEN_CUTOFF . ' UTC')) {
+                return $this->decodeLegacyToken($token);
+            }
+            return false;
         }
-        if ($debug) {
-            echo "<b>After decoding:</b><br> " . $chunks . "<br>";
-            echo '012345678901234567890123456<br>';
+        $function_code = (string) $details->function_code;
+        if (substr($function_code, 0, 1) !== self::TOKEN_FUNCTION_PREFIX) {
+            return false;
         }
-        $start_pos = 0;
-// get the first variable length integer
-// getChunk returns the next value, stating from the given pointer. It then increments the pointer
-        $random1 = $this->getChunk($chunks, $start_pos);
-        $event_id = $this->getChunk($chunks, $start_pos);
-        $date = $this->getChunk($chunks, $start_pos);
-// date is dmY
-//        $dmy = substr($chunks, 6, 8);
-        $date = substr($date, 4, 4) . '-' . substr($date, 2, 2) . '-' . substr($date, 0, 2);
-        $date_created = date_create($date);
-        $now = date_create(date('Y-m-d'));
-        $interval = date_diff($now, $date_created);
-        $days = $interval->format('%R%a');
-        if ($debug) {
-            echo "Encode date= $date, days=$days<br>"; //date_created=$date_created,
-//           echo substr($chunks, 10, 4) . '-' . substr($chunks, 8, 2) . '-', substr($chunks, 6, 2);
+        $mode = (int) substr($function_code, 1, 1);
+        if ($mode !== 1 || $details->reference_id < 1 || $details->user_id < 1) {
+            return false;
         }
-        $mode = $this->getChunk($chunks, $start_pos);
-        $user_id = $this->getChunk($chunks, $start_pos);
-        $random2 = $this->getChunk($chunks, $start_pos);
-        if ($debug) {
-            echo "date=" . $date . ", event_id=" . $event_id . ", User=" . $user_id . ", Mode=" . $mode . "<br>";
-        }
-        return; //<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
-//      Split the string into two parts
-//        $length_part1 = substr($parts, 0, 2);
-        $event_id = substr($parts, 0, 6);
-//        echo $part1 . '<br>' . '0123456789 123456789 123456<br>';
-// date is dmY
-        $dmy = substr($parts, 6, 8);
-        $date = substr($parts, 10, 4) . '-' . substr($parts, 8, 2) . '-' . substr($parts, 6, 2);
-        $date_created = date_create($date);
-        $now = date_create(date('Y-m-d'));
-//        $interval = date_diff($now, $date_created);
-//        $days = $interval->format('%R%a');
-        if ($debug) {
-            echo "Encode date= $date, days=$days<br>"; //date_created=$date_created,
-//           echo substr($parts, 10, 4) . '-' . substr($parts, 8, 2) . '-', substr($parts, 6, 2);
-        }
-        $user_id = substr($parts, 14, 6);
-        $mode = substr($parts, 20, 1);
+        $result = new \stdClass;
+        $result->event_id = (int) $details->reference_id;
+        $result->user_id = (int) $details->user_id;
+        $result->mode = $mode;
+        $result->num_days = (int) $details->num_days;
+        $result->legacy = false;
+        return $result;
     }
 
-    public function encode($event_id, $user_id, $mode) {
-        /*
-          public function encode($user_id, $mode) {
-         * $user_id is the identifier for the member to whom an email is being sent
-          This creates a token to identify an event in such a manner it can be sent in an email and subsequently used to update the record without the need to log in.
-
-          It is built up in several parts:
-          Six digits for ("event_id" * 7)
-          Eight digits from the current date
-          Six digits of the "user_id"
-          A single digit flag for the mode (initially only mode=1 is used)
-          Four random digits
-
-          The string thus generated is obfuscated in two stages by processing each digit in turn,
-          firstly by adding 6, then changing its representation to Hexadecimal Thus 0123789 would become 678def
-
-          Finally the whole string is reversed
-         */
-        echo "<br>user_id=" . $user_id . ", event_id=" . $event_id . ",mode=$mode<br>";
-// construct the token from a series of chunks, each prefixed by a length byte
-        $random1 = rand(1, 999);
-        $parts = $this->makeChunk($random1);
-//        echo "random1 $parts<br>";
-        $parts .= $this->makeChunk($event_id);
-//        echo "$event_id $parts<br>";
-        $date = date_create()->format('dmY');
-//        echo "date is $date<br>";
-        $parts .= $this->makeChunk($date);
-        //       echo "$date $parts<br>";
-        $parts .= $this->makeChunk($mode);
-        $parts .= $this->makeChunk($user_id);
-        //       echo "$user_id $parts<br>";
-// Generate random 3 digit number
-        $random2 = rand(900, 999);
-        $parts .= $this->makeChunk($random2);
-//        echo "parts $parts<br>";
-        $token = "";
-        for ($i = 0; $i < strlen($parts); $i++) {
-//            echo $i . substr($token, $i, 1) . " " . dechex(substr($token, $i, 1) + 6) . "<br>";
-            $token .= dechex(substr($parts, $i, 1) + 6);
+    /*
+     * Decodes a token generated by the old function encode, which was obfuscated
+     * rather than encrypted (replaced December 2026). Only used until LEGACY_TOKEN_CUTOFF.
+     *
+     * The token was a series of chunks, each a one digit length followed by the value:
+     * random number, event_id, date (dmY), mode, user_id, random number (900-999).
+     * Each digit was then increased by 6 and written in hexadecimal,
+     * the string reversed, and "E" appended.
+     *
+     * Returns the same object as decodeToken (with legacy true), or false.
+     */
+    private function decodeLegacyToken($token) {
+        if (!is_string($token) || !preg_match('/^[6-9a-f]{12,}E$/', $token)) {
+            return false;
         }
-//        echo "<b>Encoded token: " . $token . "</b><br>";
-//        echo "<b>Reversed token: " . strrev($token) . 'E' . "</b><br>";
-        return strrev($token) . 'E';  // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
-
-        if (strlen($event_id) < 8) {
-// add any required leading zeroes to give 8 characters in length
-            $part1 = str_pad($event_id, 6, "0", STR_PAD_LEFT);
-        } else {
-            $part1 = substr($event_id, 0, 6);
+        $hex = strrev(substr($token, 0, -1));
+        $digits = '';
+        for ($i = 0; $i < strlen($hex); $i++) {
+            $digits .= (string) (hexdec($hex[$i]) - 6);
         }
-
-        $part2 = date_create()->format('dmY');
-        if (strlen($user_id) < 8) {
-// add any required leading zeroes to give 8 characters in length
-            $part3 = str_pad($user_id, 6, "0", STR_PAD_LEFT);
-        } else {
-            $part3 = substr($user_id, 0, 6);
+        $chunks = array();
+        $pointer = 0;
+        while ($pointer < strlen($digits)) {
+            $length = (int) $digits[$pointer];
+            if ($length < 1 || $pointer + 1 + $length > strlen($digits)) {
+                return false;
+            }
+            $chunks[] = substr($digits, $pointer + 1, $length);
+            $pointer += 1 + $length;
         }
-        $part4 = $mode;
-        $part5 = substr(time(), 0, 4);  // Pseudo random numbers
-
-        $parts = $part1 . $part2 . $part3 . $part4 . $part5;
-        echo "Before encoding:" . $part1 . "-" . $part2 . "-" . $part3 . "-" . $part4 . "-" . $part5 . '<br>';
-        $token = "";
-        for ($i = 0; $i < strlen($parts); $i++) {
-//            echo $i . substr($token, $i, 1) . " " . dechex(substr($token, $i, 1) + 6) . "<br>";
-            $token .= dechex(substr($parts, $i, 1) + 6);
+        if (count($chunks) !== 6) {
+            return false;
         }
-        echo "<b>Encoded token: " . $token . "</b><br>";
-        echo "<b>Reversed token: " . strrev($token) . 'E' . "</b><br>";
-        return strrev($token) . 'E';
+        list(, $event_id, $dmy, $mode, $user_id, $random2) = $chunks;
+        $event_id = (int) $event_id;
+        $user_id = (int) $user_id;
+        $mode = (int) $mode;
+        $issued = \DateTime::createFromFormat('!dmY', $dmy, new \DateTimeZone('UTC'));
+        if ($event_id < 1 || $user_id < 1 || $mode !== 1 || (int) $random2 < 900
+                || strlen($dmy) !== 8 || $issued === false || $issued->format('dmY') !== $dmy) {
+            return false;
+        }
+        $result = new \stdClass;
+        $result->event_id = $event_id;
+        $result->user_id = $user_id;
+        $result->mode = $mode;
+        $result->num_days = max(0, (int) floor((time() - $issued->getTimestamp()) / 86400));
+        $result->legacy = true;
+        $this->toolsHelper->createLog('RA Events', '19', $event_id, 'Legacy booking token accepted for user ' . $user_id);
+        return $result;
+    }
+
+    /*
+     * $event_id is the Event, $user_id the member being invited (never the current user,
+     * since invitations are usually generated by a batch job).
+     * Returns the token, or false if it could not be generated.
+     */
+    public function encodeToken($event_id, $user_id, $mode = 1) {
+        $event_id = (int) $event_id;
+        $user_id = (int) $user_id;
+        $mode = (int) $mode;
+        if ($event_id < 1 || $user_id < 1 || $mode !== 1) {
+            $this->message = 'Invalid parameters for token: event ' . $event_id
+                    . ', user ' . $user_id . ', mode ' . $mode;
+            return false;
+        }
+        $tokenHelper = new TokenHelper;
+        $token = $tokenHelper->encodeToken($user_id, self::TOKEN_FUNCTION_PREFIX . $mode, $event_id);
+        if ($token === false) {
+            $this->message = 'Unable to generate token: ' . $tokenHelper->error;
+            $this->toolsHelper->createLog('RA Events', '19', $event_id, $this->message);
+        }
+        return $token;
     }
 
     public function extractBookings($event_id, $includeIce = null): string {
@@ -703,9 +741,7 @@ class BookingHelper {
     }
 
     public function generateInvitation($event_id, $user_id) {
-        $token = $this->encode($event_id, $user_id, 1);
-//    $toolsHelper = new ToolsHelper;
-//        $token = $toolsHelper->encodeToken($user_id, 1, $event_id, 0);
+        $token = $this->encodeToken($event_id, $user_id, 1);
         if (JDEBUG) {
             echo "generateInvitation: event is $event_id, user is $user_id<br>";
 //        echo "generateInvitation: token is $token<br>";
@@ -721,6 +757,9 @@ class BookingHelper {
         $booking_id = $this->toolsHelper->getValue($sql);
         if (!is_null($booking_id)) {
             return $this->getBookingDetails($booking_id);
+        }
+        if ($token === false) {
+            return 'Sorry, unable to generate a booking link: please log in to the website to book';
         }
         $target = 'index.php?option=com_ra_events&task=booking.processEmail&token=' . $token;
         $sql = 'SELECT title FROM #__ra_events WHERE id=' . $event_id;
@@ -814,19 +853,6 @@ class BookingHelper {
         return $details;
     }
 
-    private function getChunk($token, &$start_pos) {
-// Used when decoding an email token
-// getg the first variable length integere, starting from the given pointer.
-// It then increments the pointer
-        //       echo "token $token, start $start_pos, ";
-        $length = (int) substr($token, $start_pos, 1);
-        $value = substr($token, $start_pos + 1, $length);
-        //       echo "length $length, value $value, new start ";
-        $start_pos = $start_pos + ((int) $length ) + 1;
-        //       echo $start_pos . '<br>';
-        return $value;
-    }
-
     public function isBooked($event_id, $user_id) {
         $sql = 'SELECT b.id FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
@@ -907,16 +933,6 @@ class BookingHelper {
         return $this->toolsHelper->getValue($sql);
     }
 
-    private function makeChunk($value) {
-// Used to encode an email token
-// returnd the given value (time 7) prefixed bt a lenth byte
-
-        $length = strlen($value);
-//        echo "value is $value, length is $length, ";
-//        echo $length . $value . '<br>';
-        return $length . $value;
-    }
-
     private function sendTransitionEmail($booking_id, $kind) {
         $sql = 'SELECT b.event_id, e.title, p.preferred_name, u.email ';
         $sql .= 'FROM #__ra_bookings AS b ';
@@ -938,6 +954,12 @@ class BookingHelper {
                 $record_type = '7';
                 $subject = 'Your booking for ' . $item->title . ' has been cancelled';
                 $intro = 'Your booking has been cancelled.';
+                break;
+            case 'provisional':
+                $record_type = '2';
+                $subject = 'Your booking for ' . $item->title . ' is now provisional';
+                $intro = 'Your booking has been changed from confirmed back to provisional. '
+                        . 'The organiser will let you know when it is confirmed again.';
                 break;
             case 'waitlisted':
                 $record_type = '8';
@@ -1018,18 +1040,22 @@ class BookingHelper {
         $sql = 'SELECT b.state, b.user_id, b.event_id, b.created, b.confirmed, b.cancelled, ';
         $sql .= 'e.title, e.event_date, ';
         $sql .= 'e.booking_info, e.max_bookings,e.booking1, e.booking2, ';
-        $sql .= 'c.name AS `organiser`, p.preferred_name, u.email ';
+        $sql .= 'c.name AS `organiser`, c.email_to, p.preferred_name, u.email ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id=b.event_id ';
-        $sql .= 'INNER JOIN #__contact_details AS c ON c.id=e.contact_id ';
-        $sql .= 'INNER JOIN #__ra_profiles AS p ON p.id = c.user_id ';
-        $sql .= 'INNER JOIN #__users AS u ON u.id=c.user_id ';
-        $sql .= 'WHERE b.id=' . $booking_id;
+        // The organiser may be missing or not linked to a user: still acknowledge the booking
+        $sql .= 'LEFT JOIN #__contact_details AS c ON c.id=e.contact_id ';
+        $sql .= 'LEFT JOIN #__ra_profiles AS p ON p.id = c.user_id ';
+        $sql .= 'LEFT JOIN #__users AS u ON u.id=c.user_id ';
+        $sql .= 'WHERE b.id=' . (int) $booking_id;
         $item = $this->toolsHelper->getItem($sql);
         if (is_null($item)) {
             Factory::getApplication()->enqueueMessage('Booking not found for id ' . $booking_id, 'error');
             return false;
         }
+        // Organiser's email: their linked user's, otherwise the contact record's own
+        $item->email = trim((string) $item->email) !== '' ? $item->email : trim((string) $item->email_to);
+        $item->organiser = (string) $item->organiser;
 // get name and email of the booker
         $sql = 'SELECT p.preferred_name, u.email ';
         $sql .= 'FROM #__ra_profiles AS p ';
@@ -1060,6 +1086,12 @@ class BookingHelper {
 
         if ($mode == 1) {
             return true; // Only send acknowledgement to booker
+        }
+        if ($item->email === '') {
+            Factory::getApplication()->enqueueMessage('The organiser was not notified: the event\'s contact'
+                    . ($item->organiser === '' ? '' : ' (' . $item->organiser . ')')
+                    . ' has no linked user or email address', 'warning');
+            return true;
         }
 //=============================================================================
         // Send a message to the event organiser
@@ -1135,7 +1167,6 @@ class BookingHelper {
             $body .= 'Provisional places: ' . $provisional;
         }
         $body .= '<br>Waitlisted places: ' . $waitlisted;
-        echo '<br>';
         //       if ($provisional > 0) {
         //           $body .= 'Logon to confirm these provisional bookings<br>';
         //       }
@@ -1160,7 +1191,6 @@ class BookingHelper {
                 ->set('state =1')
                 ->set('created =' . $db->quote($date))
                 ->set('created_by =' . $db->quote($user_id));
-        echo $query;
         $db->setQuery($query);
         $return = $db->execute();
 //        die;
@@ -1267,42 +1297,10 @@ class BookingHelper {
             $link = $target . '&task=booking.showBookings&event_id=' . $event_id;
             $action_buttons .= $this->toolsHelper->buildButton($link, 'Show Bookings', false, 'teal');
         }
-// See if current user is the organiser
-// if so, show link to list members who have booked
-        if (($this->current_user_id == $event->user_id) || ($this->canDo->get('core.edit'))) {
-// See in any emails have been sent or received
-            $sql = 'SELECT COUNT(id) FROM #__ra_emails ';
-            $sql .= 'WHERE sub_system="RA Events" ';
-            $sql .= 'AND ref=' . $event_id . ' ';
-            $email_count = $this->toolsHelper->getValue($sql);
-            if ($email_count > 0) {
-                $label = 'Show ' . $email_count . ' emails';
-                $link = 'index.php?option=com_ra_events&Itemid=' . $menu_id;
-                $link .= '&task=event.showEmails&id=' . $event_id;
-                $link .= '&Itemid=' . $menu_id;
-                $link .= '&callback=' . $callback;
-                $action_buttons .= $this->toolsHelper->buildButton($link, $label, false, 'sunset');
-            }
-
-            if ($is_future_event && $is_open) {
-                $select = $target . '&task=booking.selectUsers&event_id=' . $event_id;
-                $action_buttons .= $this->toolsHelper->buildButton($select, 'Select Users');
-            }
-//            if ($tot_bookings > 0) {
-//                if ($this->item->emails_outstanding > 0){
-//                    echo 'email button<br>';
-//                    echo $this->emailButton($this->item->id);
-//                }
-//                $label = 'Send email';
-//                 $link = 'index.php?option=com_ra_events&Itemid=' . $menu_id;
-//                $link .= '&view=mailshotform';
-//                $link .= '&id=0&event_id=' . $event_id;
-//                $details .= $this->toolsHelper->buildButton($link, $label, True, 'orange');
-//                $label = 'Show Reports';
-//                $link = 'index.php?option=com_ra_events&Itemid=' . $menu_id;
-//                $link .= '&task=event.bookingReports&id=' . $event_id;
-//                $details .= $this->toolsHelper->buildButton($link, $label, False, 'darkgreen');
-//            }
+        // The organiser or a Super User can book someone else onto the event
+        if ($is_future_event && $is_open && $this->canBookForOthers($event_id)) {
+            $new = $target . '&task=booking.newBooking&event_id=' . $event_id;
+            $action_buttons = $this->toolsHelper->buildButton($new, 'New Booking', false, 'darkgreen') . $action_buttons;
         }
         if ($action_buttons != '') {
             $details .= '<div class="ra-event-actions">' . $action_buttons . '</div>';
@@ -1405,22 +1403,6 @@ class BookingHelper {
             $details .= $this->toolsHelper->imageButton('D', $link);
         }
         return $details;
-    }
-
-    public function showEmails($event_id) {
-        $sql = 'SELECT record_type, date_sent, title ';
-        $sql .= 'FROM #__ra_emails ';
-        $sql .= 'WHERE sub_system="RA Events" ';
-        $sql .= 'AND ref=' . $event_id . ' ';
-        $sql .= 'ORDER BY record_type ';
-        $this->toolsHelper->showQuery($sql);
-        return;
-        $emails = $this->toolsHelper->getRows($sql);
-        if (count($emails) > 0) {
-            foreach ($emails as $email) {
-                echo $email->date_sent;
-            }
-        }
     }
 
     /**
@@ -1528,62 +1510,6 @@ class BookingHelper {
 //            return false;
 //        }
         return true;
-    }
-
-    public function validateUser($email, $username) {
-        /*  Returns one of three possibilities:
-          // 1. If neither email or username is being used, returns zero
-         * 2. If valid user exists with this email, OR with this username, user id is returned
-          // 3. If User is blocked or awaiting password reset, returns false (if User exist with the given)and sets up ->message)
-         *
-         */
-        $app = Factory::getApplication();
-        $db = Factory::getDbo();
-        $helper = New ToolsHelper;
-// Check email is not already in user
-        $error = false;
-        $sql = 'SELECT id, name, block, requireReset FROM #__users ';
-        $sql .= 'WHERE email=' . $db->quote($email);
-//        echo $sql . '<br>';
-        $user = $helper->getItem($sql);
-        if (!is_null($user->id)) {
-//            echo 'found ' . $user->id . ' for ' . $email . '<br>';
-            $this->message = '';
-            if ($user->block == 1) {
-                $this->message .= 'Blocked ';
-                $error = true;
-            }
-            $this->message .= 'User ' . $user->name . ' already present with this email address ';
-            if ($user->requireReset == 1) {
-                $this->message .= ' (Requires password reset)';
-                $error = true;
-            }
-            if ($error == false) {
-                return $user->id;
-            }
-        }
-//      See if username is already in use
-        $sql = 'SELECT id, name, block, requireReset FROM #__users ';
-        $sql .= 'WHERE name=' . $db->quote($username);
-        $user = $helper->getItem($sql);
-        if (!is_null($user->id)) {
-            $this->message = '';
-            if ($user->block == 1) {
-                $this->message .= 'Blocked ';
-                $error = true;
-            }
-            $this->message .= 'User already present with this name, email=' . $user->email;
-            if ($user->requireReset == 1) {
-                $this->message .= ' (Requires password reset)';
-                $error = true;
-            }
-            if ($error == false) {
-                return $user->id;
-            } else {
-                return false;
-            }
-        }
-        return $user->id;
     }
 
 }

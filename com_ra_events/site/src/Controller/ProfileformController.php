@@ -8,6 +8,7 @@
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 17/03/25 CB remove function to delete a profile
  * 24/03/25 CB return to main menu after cancelling a new user
+ * 11/12/26 CB without a menu item, return to the list of events (the site list of profiles was removed)
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -180,7 +181,7 @@ class ProfileformController extends FormController {
 
         $menu = Factory::getApplication()->getMenu();
         $item = $menu->getActive();
-        $url = (empty($item->link) ? 'index.php?option=com_ra_events&view=profiles' : $item->link);
+        $url = (empty($item->link) ? 'index.php?option=com_ra_events&view=events' : $item->link);
         $this->setRedirect(Route::_($url, false));
 
 // Flush the data from the session.

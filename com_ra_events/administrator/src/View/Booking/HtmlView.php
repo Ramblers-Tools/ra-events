@@ -6,6 +6,7 @@
  * @author     Charlie Bigley <charlie@bigley.me.uk>
  * @copyright  2025 Charlie Bigley
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 11/12/26 CB event and guest names for the edit layout
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\View\Booking;
@@ -18,6 +19,7 @@ use \Joomla\CMS\Toolbar\ToolbarHelper;
 use \Joomla\CMS\Factory;
 use Joomla\CMS\Helper\ContentHelper;
 use \Joomla\CMS\Language\Text;
+use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
 
 /**
  * View class for a single Booking.
@@ -29,6 +31,8 @@ class HtmlView extends BaseHtmlView {
     protected $state;
     protected $item;
     protected $form;
+    protected $event;
+    protected $guests = array();
 
     /**
      * Display the view
@@ -43,6 +47,11 @@ class HtmlView extends BaseHtmlView {
         $this->state = $this->get('State');
         $this->item = $this->get('Item');
         $this->form = $this->get('Form');
+        $this->event = $this->getModel()->getEvent();
+        if (!empty($this->item->id)) {
+            $bookingHelper = new BookingHelper;
+            $this->guests = $bookingHelper->guestNames($this->item->id);
+        }
 
         // Check for errors.
         if (count($errors = $this->get('Errors'))) {

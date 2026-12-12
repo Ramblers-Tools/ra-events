@@ -8,6 +8,7 @@
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 05/10/26 RH created - member's own In Case of Emergency details
  * 09/12/26 RH consent tick box: details are kept until the member removes them
+ * 11/12/26 CB greeting; Show my bookings button
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -18,6 +19,7 @@ use \Joomla\CMS\Router\Route;
 $item = $this->item;
 
 echo '<h2>My emergency contact</h2>';
+echo '<p>Hi ' . htmlspecialchars($this->preferred_name, ENT_QUOTES, 'UTF-8') . '</p>';
 if ($this->page_intro !== '') {
     echo '<p>' . $this->page_intro . '</p>';
 } else {
@@ -91,3 +93,6 @@ $consented = !is_null($item) && !empty($item->consent_date);
     <p><i>To remove your details, clear all three boxes and save.</i></p>
     <?php echo HTMLHelper::_('form.token'); ?>
 </form>
+<?php
+$bookings = 'index.php?option=com_ra_events&view=profileform&layout=bookings&Itemid=' . (int) $this->menu_id;
+echo $this->toolsHelper->buildButton(Route::_($bookings), 'Show my bookings', false, 'teal');

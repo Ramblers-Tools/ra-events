@@ -14,6 +14,8 @@
  * 13/11/25 CB correct declaration of toolsHelper
  * 24/02/26 Send email confirmation
  * 15/11/26 RH refuse a new booking unless the event is published
+ * 11/12/26 CB New Booking (select_user): user_id is chosen with the rauser picker, booking defaults to Confirmed
+ * 11/12/26 CB profiles callback removed with Select Users
  */
 
 namespace Ramblers\Component\Ra_events\Site\Model;
@@ -247,9 +249,16 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
         $event_id = Factory::getApplication()->getUserState('com_ra_events.bookingform.event_id', 0);
         $user_id = Factory::getApplication()->getUserState('com_ra_events.bookingform.user_id', 0);
         $callback = Factory::getApplication()->getUserState('com_ra_events.bookingform.callback', '');
+        // New Booking by the organiser: the person is chosen on the form
+        $selectUser = ($id == 0) && (int) Factory::getApplication()->getUserState('com_ra_events.bookingform.select_user', 0) === 1;
 //        $message = 'model: callback=' . $callback . '.event=' . $event_id . ', user=' . $user_id . ', id=' . $id;
 //        Factory::getApplication()->enqueueMessage($message, 'info');
-        if ($user_id == 0) {
+        if ($selectUser) {
+            $form->setField(new \SimpleXMLElement('<field name="user_id" type="rauser"'
+                            . ' addfieldprefix="Ramblers\Component\Ra_tools\Site\Field"'
+                            . ' all_groups="true" label="Booking for" required="true"'
+                            . ' description="Choose the person to book onto this event" />'));
+        } elseif ($user_id == 0) {
 //            Factory::getApplication()->enqueueMessage('Model: Selecting current user', 'info');
             $user_id = $this->getCurrentUser()->id;
             if ($user_id == 0) {
@@ -262,8 +271,10 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
             $form->setFieldAttribute('state', 'readonly', true);
         }
         $form->setFieldAttribute('event_id', 'default', $event_id);
-        $form->setFieldAttribute('user_id', 'default', $user_id);
-        if (($id > 0) OR ($callback == 'profiles')) {
+        if (!$selectUser) {
+            $form->setFieldAttribute('user_id', 'default', $user_id);
+        }
+        if (($id > 0) OR $selectUser) {
             $form->removeField('terms');
 //           Factory::getApplication()->enqueueMessage('Terms removed', 'info');
         }
@@ -277,7 +288,9 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
             $xml = $this->buildField(1, $event->booking1, $event->booking1_hint);
             $form->setField($xml);
         }
-        if ($event->booking2 !== '') {
+        if ($event->booking2 == '') {
+            $form->removeField('custom2');
+        } else {
             $xml = $this->buildField(2, $event->booking2, $event->booking2_hint);
             $form->setField($xml);
         }
@@ -295,8 +308,8 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
 
         if (empty($data)) {
             $data = $this->getItem();
-            $callback = Factory::getApplication()->getUserState('com_ra_events.bookingform.callback', '');
-            if ($callback == 'profiles' && empty($data->id)) {
+            $selectUser = (int) Factory::getApplication()->getUserState('com_ra_events.bookingform.select_user', 0) === 1;
+            if ($selectUser && empty($data->id)) {
                 // The organiser is adding someone directly - default to Confirmed rather
                 // than Provisional. (If the event actually needs the waiting list, save()
                 // re-checks capacity and forces the real state regardless of this default.)
@@ -395,6 +408,7 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
         }
 //       die('notify_organiser = ' . $notify_organiser);
         $callback = Factory::getApplication()->getUserState('com_ra_events.bookingform.callback', '');
+        $selectUser = (int) Factory::getApplication()->getUserState('com_ra_events.bookingform.select_user', 0) === 1;
 
         try {
             if ($table->save($data) === true) {
@@ -403,9 +417,9 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
                     $bookingHelper->saveGuests($table->id, $guests);
                 }
                 Factory::getApplication()->setUserState('com_ra_events.bookingform.id', $table->id);
-                if (empty($id) && $callback == 'profiles' && $table->state == 1) {
-                    // Organiser added someone directly as Confirmed - run the same
-                    // confirm step as the Select Users "Book" button (sets
+                if (empty($id) && $selectUser && $table->state == 1) {
+                    // Organiser added someone directly (New Booking) as Confirmed - run the
+                    // confirm step, as the Confirm button on the list of bookings does (sets
                     // confirmed_by/confirmed date, sends the "confirmed" email) instead
                     // of the acknowledgement below, which always reads as "provisional".
                     $bookingHelper->confirmBooking($table->id);
@@ -476,7 +490,16 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
     }
 
     private function buildField($num, $label, $description) {
-        $xml = new \SimpleXMLElement('<field name="custom' . $num . '" type="text" filter="string" label="' . $label . '" required="true" description="' . $description . '" />');
+        // Built with addAttribute so quotes or ampersands in the organiser's label/hint
+        // cannot break the XML. filter="string" keeps spaces, digits and punctuation.
+        $xml = new \SimpleXMLElement('<field/>');
+        $xml->addAttribute('name', 'custom' . $num);
+        $xml->addAttribute('type', 'text');
+        $xml->addAttribute('filter', 'string');
+        $xml->addAttribute('maxlength', '50');
+        $xml->addAttribute('label', (string) $label);
+        $xml->addAttribute('description', (string) $description);
+        $xml->addAttribute('required', 'true');
         return $xml;
     }
 
