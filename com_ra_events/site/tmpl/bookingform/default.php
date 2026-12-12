@@ -33,11 +33,11 @@ $lang->load('com_ra_events', JPATH_SITE);
 $user = Factory::getApplication()->getIdentity();
 //$canEdit = Ra_eventsHelper::canUserEdit($this->item, $user);
 
-if ($this->item->state == 1) {
-    $state_string = 'Publish';
-    $state_value = 1;
-} else {
-    $state_string = 'Provisional';
+// Shown read-only when the user cannot change the status: keep the booking's
+// actual state, so saving never turns a waitlisted or cancelled booking into Provisional
+$state_value = (int) $this->item->state;
+$state_string = [1 => 'Confirmed', 0 => 'Provisional', -1 => 'Waitlisted', -2 => 'Cancelled'][$state_value] ?? 'Provisional';
+if (!in_array($state_value, [1, 0, -1, -2], true)) {
     $state_value = 0;
 }
 

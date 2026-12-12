@@ -288,7 +288,9 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
             $xml = $this->buildField(1, $event->booking1, $event->booking1_hint);
             $form->setField($xml);
         }
-        if ($event->booking2 !== '') {
+        if ($event->booking2 == '') {
+            $form->removeField('custom2');
+        } else {
             $xml = $this->buildField(2, $event->booking2, $event->booking2_hint);
             $form->setField($xml);
         }
@@ -488,7 +490,16 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
     }
 
     private function buildField($num, $label, $description) {
-        $xml = new \SimpleXMLElement('<field name="custom' . $num . '" type="text" filter="string" label="' . $label . '" required="true" description="' . $description . '" />');
+        // Built with addAttribute so quotes or ampersands in the organiser's label/hint
+        // cannot break the XML. filter="string" keeps spaces, digits and punctuation.
+        $xml = new \SimpleXMLElement('<field/>');
+        $xml->addAttribute('name', 'custom' . $num);
+        $xml->addAttribute('type', 'text');
+        $xml->addAttribute('filter', 'string');
+        $xml->addAttribute('maxlength', '50');
+        $xml->addAttribute('label', (string) $label);
+        $xml->addAttribute('description', (string) $description);
+        $xml->addAttribute('required', 'true');
         return $xml;
     }
 
