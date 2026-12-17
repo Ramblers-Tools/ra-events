@@ -1,0 +1,98 @@
+<?php
+
+/**
+ * @package    com_ra_events
+ * @copyright  2026 Ramblers Tools
+ * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 17/12/26 RH created - optional card payment through RA Treasurer (Stripe)
+ */
+
+namespace Ramblers\Component\Ra_events\Site\Helpers;
+
+\defined('_JEXEC') or die;
+
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
+use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\CMS\Router\Route;
+
+/**
+ * Card payment is handled by RA Treasurer (com_ra_treasurer), which holds the
+ * group's Stripe settings and records the payment. RA Events only decides
+ * whether to offer it and shows the button, so it works the same whether or
+ * not RA Treasurer is installed: without it, nothing is offered.
+ *
+ * These rules match RA Treasurer's CardPayment::whyNotPayable(), which checks
+ * them again before taking the member to Stripe.
+ */
+class CardPaymentHelper {
+
+    /**
+     * True when RA Treasurer is installed with card payments switched on
+     */
+    public static function siteEnabled(): bool {
+        if (!ComponentHelper::isEnabled('com_ra_treasurer')) {
+            return false;
+        }
+
+        $params = ComponentHelper::getParams('com_ra_treasurer');
+
+        if ((int) $params->get('stripe_enabled', 0) !== 1) {
+            return false;
+        }
+
+        $mode = $params->get('stripe_mode', 'test') === 'live' ? 'live' : 'test';
+        $key = trim((string) $params->get('stripe_' . $mode . '_secret_key', ''));
+
+        return strpos($key, 'sk_' . $mode . '_') === 0 || strpos($key, 'rk_' . $mode . '_') === 0;
+    }
+
+    /**
+     * Can this booking be paid by card now?
+     *
+     * @param   object  $item  A booking with state, num_places, amount_paid, and its
+     *                         event's event_date, requires_payment, card_payment_enabled, fee_per_place
+     */
+    public static function isPayable(object $item): bool {
+        $amountPaid = $item->amount_paid ?? null;
+        $today = Factory::getDate('now', Factory::getApplication()->get('offset'))->format('Y-m-d');
+
+        return (int) ($item->requires_payment ?? 0) === 1
+                && (int) ($item->card_payment_enabled ?? 0) === 1
+                && (float) ($item->fee_per_place ?? 0) > 0
+                && (int) ($item->state ?? 0) === 1
+                && ($amountPaid === null || $amountPaid === '')
+                && (int) ($item->num_places ?? 0) >= 1
+                && substr((string) ($item->event_date ?? ''), 0, 10) >= $today
+                && self::siteEnabled();
+    }
+
+    /**
+     * Fee per place x places, e.g. 37.5 for three places at £12.50
+     */
+    public static function amountDue(object $item): float {
+        return round((float) $item->fee_per_place, 2) * (int) $item->num_places;
+    }
+
+    /**
+     * The "Pay by card" button: a POST to RA Treasurer, which sends the member to Stripe
+     */
+    public static function payButton(object $item, int $menuId = 0): string {
+        $action = Route::_('index.php?option=com_ra_treasurer&task=stripe.checkout');
+        $html = '<form method="post" action="' . htmlspecialchars($action) . '" style="display:inline;">';
+        $html .= '<input type="hidden" name="booking_id" value="' . (int) $item->id . '" />';
+
+        if ($menuId > 0) {
+            $html .= '<input type="hidden" name="Itemid" value="' . $menuId . '" />';
+        }
+
+        $html .= HTMLHelper::_('form.token');
+        $html .= '<button type="submit" class="btn btn-success">';
+        $html .= '<span class="fas fa-credit-card" aria-hidden="true"></span> ';
+        $html .= 'Pay ' . BookingHelper::money(self::amountDue($item)) . ' by card</button>';
+        $html .= '</form>';
+
+        return $html;
+    }
+
+}

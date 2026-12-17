@@ -16,6 +16,7 @@ defined('_JEXEC') or die;
 use \Joomla\CMS\HTML\HTMLHelper;
 use \Joomla\CMS\Router\Route;
 use \Joomla\CMS\Language\Text;
+use Ramblers\Component\Ra_events\Site\Helpers\CardPaymentHelper;
 
 $wa = $this->document->getWebAssetManager();
 $wa->useScript('keepalive')
@@ -103,6 +104,12 @@ if ($isNew) {
         <?php echo $this->form->renderField('bookable'); ?>
         <div class="bookable-dependent" style="<?php echo $isBookable ? '' : 'display:none;'; ?>">
             <?php echo $this->form->renderField('requires_payment'); ?>
+            <?php if (CardPaymentHelper::siteEnabled()) : ?>
+                <div class="payment-dependent" style="<?php echo ((int) $this->form->getValue('requires_payment') === 1) ? '' : 'display:none;'; ?>">
+                    <?php echo $this->form->renderField('card_payment_enabled'); ?>
+                    <?php echo $this->form->renderField('fee_per_place'); ?>
+                </div>
+            <?php endif; ?>
             <?php echo $this->form->renderField('max_bookings'); ?>
             <?php echo $this->form->renderField('multi_guest_enabled'); ?>
             <div class="multi-guest-dependent" style="<?php echo $isMultiGuest ? '' : 'display:none;'; ?>">
@@ -171,5 +178,6 @@ if ($isNew) {
 
         wireToggle('bookable', '.bookable-dependent');
         wireToggle('multi_guest_enabled', '.multi-guest-dependent');
+        wireToggle('requires_payment', '.payment-dependent');
     })();
 </script>

@@ -23,6 +23,7 @@ use \Joomla\CMS\Router\Route;
 use \Joomla\CMS\Language\Text;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
+use Ramblers\Component\Ra_events\Site\Helpers\CardPaymentHelper;
 
 $toolsHelper = new ToolsHelper;
 $bookingHelper = new BookingHelper;
@@ -156,6 +157,10 @@ if ($api_site_id > 0) {
             echo '<fieldset class="adminform">';
             echo $this->form->renderField('bookable');
             echo $this->form->renderField('requires_payment');
+            if (CardPaymentHelper::siteEnabled()) {
+                echo $this->form->renderField('card_payment_enabled');
+                echo $this->form->renderField('fee_per_place');
+            }
             echo $this->form->renderField('max_bookings');
             echo $this->form->renderField('multi_guest_enabled');
             echo $this->form->renderField('max_guests');

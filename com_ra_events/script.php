@@ -14,6 +14,7 @@
  * 07/12/26 CB dependency checks (PHP, Joomla, com_ra_tools) and useful links moved to pkg_ra_events script
  * 11/12/26 CB Tools 4.5.3 needed (user picker for all groups); checked in the pkg_ra_events script
  * 11/12/26 CB on update, remove the front-end Select Users files (superseded by New Booking)
+ * 17/12/26 RH card_payment_enabled and fee_per_place on ra_events (version 2.21.0)
  */
 
 \defined('_JEXEC') or die;
@@ -387,13 +388,19 @@ class Com_Ra_eventsInstallerScript {
             echo 'com_ra_events already present, version=' . $this->getVersion();
             echo ', DB version=' . $this->getDbVersion() . '<br>';
         }
-        $this->version_required = '2.20.6';
+        $this->version_required = '2.21.0';
         if (version_compare($this->current_version, $this->version_required, 'ge')) {
             echo 'Current version is ' . $this->current_version . ', no additional processing required</p>';
             return true;
         } else {
             echo '<p>Version is currently ' . $this->current_version . ', ';
             echo 'Requires version >= ' . $this->version_required . '</p>';
+        }
+        if (version_compare($this->current_version, '2.20.9', 'le')) {
+            // Optional card payment, taken by RA Treasurer through Stripe. RA Treasurer adds
+            // these too (same definition); RA Events needs them for its event form
+            $this->checkColumn('ra_events', 'card_payment_enabled', 'A', 'TINYINT NOT NULL DEFAULT 0; ');
+            $this->checkColumn('ra_events', 'fee_per_place', 'A', 'DECIMAL(7,2) NULL DEFAULT NULL; ');
         }
         if (version_compare($this->current_version, '2.20.5', 'le')) {
             // Paid status reads amount_paid. RA Treasurer adds it too (same definition),

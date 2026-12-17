@@ -22,6 +22,7 @@
  * 09/12/26 RH iconTaskButton(): inline style on the form, as d-inline is not in every site template
  * 09/12/26 RH showState() takes amount_paid (recorded in com_ra_treasurer) instead of is_paid
  * 10/12/26 RH showBookings(): not logged in, a bookable future event shows a Log in to book button
+ * 17/12/26 RH optional card payment: invitation in confirmation emails, card fields on getOwnedBooking
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB remove diagnostic displays
@@ -179,7 +180,8 @@ class BookingHelper {
      */
     public function getOwnedBooking($booking_id) {
         $sql = 'SELECT b.id, b.event_id, b.user_id, b.num_places, b.partner, b.state, b.amount_paid, ';
-        $sql .= 'e.title, e.event_date, e.multi_guest_enabled, e.max_guests, e.max_bookings, e.requires_payment ';
+        $sql .= 'e.title, e.event_date, e.multi_guest_enabled, e.max_guests, e.max_bookings, e.requires_payment, ';
+        $sql .= 'e.card_payment_enabled, e.fee_per_place, e.booking_info ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
         $sql .= 'WHERE b.id=' . (int) $booking_id;
@@ -973,9 +975,35 @@ class BookingHelper {
         $body = $eventHelper->emailHeader($item->event_id, $record_type);
         $body .= 'Dear ' . $item->preferred_name . ',<br>';
         $body .= $intro . '<br>';
+        if ($kind === 'confirmed') {
+            $body .= $this->cardPaymentInvitation($booking_id);
+        }
         $body .= $this->getBookingDetails($booking_id);
         $this->toolsHelper->sendEmail($item->email, $item->email, $subject, $body);
         return true;
+    }
+
+    /**
+     * For the "booking confirmed" email: how much is due and a link to pay by
+     * card, when the event offers card payment. Blank otherwise.
+     */
+    private function cardPaymentInvitation($booking_id) {
+        $sql = 'SELECT b.id, b.state, b.num_places, b.amount_paid, ';
+        $sql .= 'e.event_date, e.requires_payment, e.card_payment_enabled, e.fee_per_place ';
+        $sql .= 'FROM #__ra_bookings AS b ';
+        $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
+        $sql .= 'WHERE b.id=' . (int) $booking_id;
+        $item = $this->toolsHelper->getItem($sql);
+        if (is_null($item) || !CardPaymentHelper::isPayable($item)) {
+            return '';
+        }
+        $website = (string) ComponentHelper::getParams('com_ra_events')->get('website_base', '');
+        $website = $website !== '' ? ToolsHelper::addSlash($website) : Uri::root();
+        $link = $website . 'index.php?option=com_ra_events&view=managebooking&id=' . (int) $booking_id;
+        $text = '<p><b>Amount due:</b> ' . self::money(CardPaymentHelper::amountDue($item)) . '. ';
+        $text .= 'You can pay by bank transfer as usual, or ';
+        $text .= $this->toolsHelper->buildLink($link, 'pay by card on the website', false) . '.</p>';
+        return $text;
     }
 
     /**
@@ -1079,6 +1107,8 @@ class BookingHelper {
             $body .= 'Dear ' . $new_booker->preferred_name . ',<br>';
             $body .= 'Thank you for your booking - it is currently provisional and will be confirmed by the organiser.<br>';
         }
+        // Only shows anything for a confirmed booking that can be paid by card
+        $body .= $this->cardPaymentInvitation($booking_id);
         $body .= $this->getBookingDetails($booking_id);
 
         // send the email
