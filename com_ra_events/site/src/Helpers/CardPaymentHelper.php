@@ -61,7 +61,7 @@ class CardPaymentHelper {
                 && (int) ($item->card_payment_enabled ?? 0) === 1
                 && (float) ($item->fee_per_place ?? 0) > 0
                 && (int) ($item->state ?? 0) === 1
-                && ($amountPaid === null || $amountPaid === '')
+                && ($amountPaid === null || $amountPaid === '' || (float) $amountPaid <= 0)
                 && (int) ($item->num_places ?? 0) >= 1
                 && substr((string) ($item->event_date ?? ''), 0, 10) >= $today
                 && self::siteEnabled();
@@ -77,7 +77,7 @@ class CardPaymentHelper {
         return (int) ($item->requires_payment ?? 0) === 1
                 && (float) ($item->fee_per_place ?? 0) > 0
                 && (int) ($item->state ?? 0) === 1
-                && ($amountPaid === null || $amountPaid === '')
+                && ($amountPaid === null || $amountPaid === '' || (float) $amountPaid <= 0)
                 && (int) ($item->num_places ?? 0) >= 1;
     }
 
