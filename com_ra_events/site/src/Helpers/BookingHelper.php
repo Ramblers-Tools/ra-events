@@ -22,6 +22,8 @@
  * 09/12/26 RH iconTaskButton(): inline style on the form, as d-inline is not in every site template
  * 09/12/26 RH showState() takes amount_paid (recorded in com_ra_treasurer) instead of is_paid
  * 10/12/26 RH showBookings(): not logged in, a bookable future event shows a Log in to book button
+ * 17/12/26 RH showBookings(): no stray comma before "spaces available" when there are no bookings, no extra gap
+ *             under the buttons; "Book someone else" / "Book myself" when the organiser sees both buttons
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB remove diagnostic displays
@@ -1261,8 +1263,8 @@ class BookingHelper {
 
 // Find any existing bookings
         $details = $this->countBookingsSite($event_id);
-
-        $details .= ', ' . $available;
+        // No bookings yet gives an empty count, so no comma in front of the spaces
+        $details .= ($details === '' ? '' : ', ') . trim($available);
         $details .= ($available > 1) ? ' spaces' : ' space';
         $details .= ' available';
         if ($buttons == false) {
@@ -1298,15 +1300,16 @@ class BookingHelper {
             $action_buttons .= $this->toolsHelper->buildButton($link, 'Show Bookings', false, 'teal');
         }
         // The organiser or a Super User can book someone else onto the event
-        if ($is_future_event && $is_open && $this->canBookForOthers($event_id)) {
+        $bookForOthers = ($is_future_event && $is_open && $this->canBookForOthers($event_id));
+        if ($bookForOthers) {
             $new = $target . '&task=booking.newBooking&event_id=' . $event_id;
-            $action_buttons = $this->toolsHelper->buildButton($new, 'New Booking', false, 'darkgreen') . $action_buttons;
+            $action_buttons = $this->toolsHelper->buildButton($new, 'Book someone else', false, 'darkgreen') . $action_buttons;
         }
         if ($action_buttons != '') {
             $details .= '<div class="ra-event-actions">' . $action_buttons . '</div>';
+        } else {
+            $details .= '<br>';
         }
-        $details .= $event->api_site_id;
-        $details .= '<br><br>';
 
 // See if current user has already booked
         $sql = 'SELECT b.id, s.title, b.created, b.created_by, b.confirmed, b.confirmed_by,  ';
@@ -1365,13 +1368,14 @@ class BookingHelper {
             }
         } elseif ($is_future_event && !$is_full) {
             if (($event->max_bookings - $confirmed_bookings - $provisional_bookings ) < 2) {
-                $details .= '<br><b>WARNING: <b> If you make a booking,and the existing provisional bookings are accepted, ';
+                $details .= '<br><b>WARNING:</b> <b>If you make a booking, and the existing provisional bookings are accepted, ';
                 $details .= 'yours may not be possible</b><br>';
             }
             $target .= '&task=booking.makeBooking';
             $target .= '&event_id=' . $event_id;
             $target .= '&user_id=' . $this->current_user_id;
-            $details .= $this->toolsHelper->buildButton($target, 'Make a booking', False, 'red');
+            // Beside "Book someone else", make it clear this one books you
+            $details .= $this->toolsHelper->buildButton($target, $bookForOthers ? 'Book myself' : 'Make a booking', False, 'red');
         } elseif ($is_future_event && $is_full && $event->waiting_list_enabled) {
             $target .= '&task=booking.joinWaitlist';
             $target .= '&event_id=' . $event_id;
