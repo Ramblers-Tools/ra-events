@@ -23,7 +23,7 @@
  * 09/12/26 RH showState() takes amount_paid (recorded in com_ra_treasurer) instead of is_paid
  * 10/12/26 RH showBookings(): not logged in, a bookable future event shows a Log in to book button
  * 17/12/26 RH showBookings(): no stray comma before "spaces available" when there are no bookings, no extra gap
- *             under the buttons; "Book someone else" / "Book myself" when the organiser sees both buttons
+ *             under the buttons, space between them; "Book someone else" / "Book myself" when the organiser sees both buttons
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB remove diagnostic displays
@@ -423,6 +423,8 @@ class BookingHelper {
 
             $details .= ' AND ';
         }
+        // No bookings yet
+        return '';
     }
 
     public function createBooking($event_id, $user_id, $state = 0, $partner = '', $guests = array()) {
@@ -1264,7 +1266,7 @@ class BookingHelper {
 // Find any existing bookings
         $details = $this->countBookingsSite($event_id);
         // No bookings yet gives an empty count, so no comma in front of the spaces
-        $details .= ($details === '' ? '' : ', ') . trim($available);
+        $details .= (empty($details) ? '' : ', ') . trim($available);
         $details .= ($available > 1) ? ' spaces' : ' space';
         $details .= ' available';
         if ($buttons == false) {
@@ -1306,7 +1308,9 @@ class BookingHelper {
             $action_buttons = $this->toolsHelper->buildButton($new, 'Book someone else', false, 'darkgreen') . $action_buttons;
         }
         if ($action_buttons != '') {
-            $details .= '<div class="ra-event-actions">' . $action_buttons . '</div>';
+            // Inline style: not every site template styles ra-event-actions
+            $details .= '<div class="ra-event-actions" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0.75rem;">'
+                    . $action_buttons . '</div>';
         } else {
             $details .= '<br>';
         }
