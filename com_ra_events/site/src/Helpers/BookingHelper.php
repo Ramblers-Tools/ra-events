@@ -180,7 +180,7 @@ class BookingHelper {
      */
     public function getOwnedBooking($booking_id) {
         $sql = 'SELECT b.id, b.event_id, b.user_id, b.num_places, b.partner, b.state, b.amount_paid, ';
-        $sql .= 'e.title, e.event_date, e.multi_guest_enabled, e.max_guests, e.max_bookings, e.requires_payment, ';
+        $sql .= 'e.title, e.event_date, e.bookable, e.multi_guest_enabled, e.max_guests, e.max_bookings, e.requires_payment, ';
         $sql .= 'e.card_payment_enabled, e.fee_per_place, e.booking_info ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
@@ -989,7 +989,7 @@ class BookingHelper {
      */
     private function cardPaymentInvitation($booking_id) {
         $sql = 'SELECT b.id, b.state, b.num_places, b.amount_paid, ';
-        $sql .= 'e.event_date, e.requires_payment, e.card_payment_enabled, e.fee_per_place ';
+        $sql .= 'e.event_date, e.bookable, e.requires_payment, e.card_payment_enabled, e.fee_per_place ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
         $sql .= 'WHERE b.id=' . (int) $booking_id;

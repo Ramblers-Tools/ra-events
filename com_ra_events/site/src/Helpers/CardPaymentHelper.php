@@ -44,7 +44,11 @@ class CardPaymentHelper {
         $mode = $params->get('stripe_mode', 'test') === 'live' ? 'live' : 'test';
         $key = trim((string) $params->get('stripe_' . $mode . '_secret_key', ''));
 
-        return strpos($key, 'sk_' . $mode . '_') === 0 || strpos($key, 'rk_' . $mode . '_') === 0;
+        $webhook = trim((string) $params->get('stripe_' . $mode . '_webhook_secret', ''));
+
+        // Matches RA Treasurer's StripeSettings::isEnabled(): a key and a webhook secret
+        return (strpos($key, 'sk_' . $mode . '_') === 0 || strpos($key, 'rk_' . $mode . '_') === 0)
+                && strpos($webhook, 'whsec_') === 0;
     }
 
     /**
@@ -55,9 +59,10 @@ class CardPaymentHelper {
      */
     public static function isPayable(object $item): bool {
         $amountPaid = $item->amount_paid ?? null;
-        $today = Factory::getDate('now', Factory::getApplication()->get('offset'))->format('Y-m-d');
+        $today = Factory::getDate('now', Factory::getApplication()->get('offset'))->format('Y-m-d', true);
 
-        return (int) ($item->requires_payment ?? 0) === 1
+        return (int) ($item->bookable ?? 1) === 1
+                && (int) ($item->requires_payment ?? 0) === 1
                 && (int) ($item->card_payment_enabled ?? 0) === 1
                 && (float) ($item->fee_per_place ?? 0) > 0
                 && (int) ($item->state ?? 0) === 1
