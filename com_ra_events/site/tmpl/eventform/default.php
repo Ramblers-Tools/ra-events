@@ -104,12 +104,14 @@ if ($isNew) {
         <?php echo $this->form->renderField('bookable'); ?>
         <div class="bookable-dependent" style="<?php echo $isBookable ? '' : 'display:none;'; ?>">
             <?php echo $this->form->renderField('requires_payment'); ?>
-            <?php if (CardPaymentHelper::siteEnabled()) : ?>
-                <div class="payment-dependent" style="<?php echo ((int) $this->form->getValue('requires_payment') === 1) ? '' : 'display:none;'; ?>">
+            <div class="payment-dependent" style="<?php echo ((int) $this->form->getValue('requires_payment') === 1) ? '' : 'display:none;'; ?>">
+                <?php echo $this->form->renderField('fee_per_place'); ?>
+                <?php if (CardPaymentHelper::siteEnabled()) : ?>
                     <?php echo $this->form->renderField('card_payment_enabled'); ?>
-                    <?php echo $this->form->renderField('fee_per_place'); ?>
-                </div>
-            <?php endif; ?>
+                <?php else : ?>
+                    <p class="small text-muted">Card payment can be offered once the group's Stripe account has been set up in RA Treasurer.</p>
+                <?php endif; ?>
+            </div>
             <?php echo $this->form->renderField('max_bookings'); ?>
             <?php echo $this->form->renderField('multi_guest_enabled'); ?>
             <div class="multi-guest-dependent" style="<?php echo $isMultiGuest ? '' : 'display:none;'; ?>">

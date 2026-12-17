@@ -31,7 +31,8 @@ echo '<h4>' . $item->title . '</h4>';
 echo '<p>' . HTMLHelper::_('date', $item->event_date, 'l d M y') . '</p>';
 echo '<p>Status: ' . BookingHelper::showState($item->state, $item->amount_paid, $item->requires_payment, true) . '</p>';
 
-if (CardPaymentHelper::isPayable($item)) {
+if (CardPaymentHelper::hasAmountDue($item)) {
+    $payableByCard = CardPaymentHelper::isPayable($item);
     $places = (int) $item->num_places;
     echo '<div class="card mb-3"><div class="card-body">';
     echo '<h4 class="card-title">Payment</h4>';
@@ -40,10 +41,12 @@ if (CardPaymentHelper::isPayable($item)) {
         echo ' (' . $places . ' places at ' . BookingHelper::money($item->fee_per_place) . ')';
     }
     echo '</p>';
-    echo '<p>' . CardPaymentHelper::payButton($item, (int) $this->menu_id) . '</p>';
-    echo '<p class="small text-muted">You will be taken to Stripe\'s secure payment page. Your card details are not shared with this website.</p>';
+    if ($payableByCard) {
+        echo '<p>' . CardPaymentHelper::payButton($item, (int) $this->menu_id) . '</p>';
+        echo '<p class="small text-muted">You will be taken to Stripe\'s secure payment page. Your card details are not shared with this website.</p>';
+    }
     if (trim(strip_tags((string) $item->booking_info)) !== '') {
-        echo '<h5>Or pay by bank transfer</h5>';
+        echo '<h5>' . ($payableByCard ? 'Or pay by bank transfer' : 'How to pay') . '</h5>';
         echo $item->booking_info;
     }
     echo '</div></div>';

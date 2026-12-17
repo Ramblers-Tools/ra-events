@@ -68,6 +68,20 @@ class CardPaymentHelper {
     }
 
     /**
+     * Should the member be told an amount is due? True for a confirmed, unpaid
+     * booking on a paid event with a fee set, whether or not card payment is offered.
+     */
+    public static function hasAmountDue(object $item): bool {
+        $amountPaid = $item->amount_paid ?? null;
+
+        return (int) ($item->requires_payment ?? 0) === 1
+                && (float) ($item->fee_per_place ?? 0) > 0
+                && (int) ($item->state ?? 0) === 1
+                && ($amountPaid === null || $amountPaid === '')
+                && (int) ($item->num_places ?? 0) >= 1;
+    }
+
+    /**
      * Fee per place x places, e.g. 37.5 for three places at £12.50
      */
     public static function amountDue(object $item): float {

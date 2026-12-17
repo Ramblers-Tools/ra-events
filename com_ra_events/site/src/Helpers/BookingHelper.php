@@ -984,8 +984,8 @@ class BookingHelper {
     }
 
     /**
-     * For the "booking confirmed" email: how much is due and a link to pay by
-     * card, when the event offers card payment. Blank otherwise.
+     * For the "booking confirmed" email: how much is due when the event has a
+     * fee, plus a link to pay by card when card payment is offered. Blank otherwise.
      */
     private function cardPaymentInvitation($booking_id) {
         $sql = 'SELECT b.id, b.state, b.num_places, b.amount_paid, ';
@@ -994,8 +994,11 @@ class BookingHelper {
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
         $sql .= 'WHERE b.id=' . (int) $booking_id;
         $item = $this->toolsHelper->getItem($sql);
-        if (is_null($item) || !CardPaymentHelper::isPayable($item)) {
+        if (is_null($item) || !CardPaymentHelper::hasAmountDue($item)) {
             return '';
+        }
+        if (!CardPaymentHelper::isPayable($item)) {
+            return '<p><b>Amount due:</b> ' . self::money(CardPaymentHelper::amountDue($item)) . '.</p>';
         }
         $website = (string) ComponentHelper::getParams('com_ra_events')->get('website_base', '');
         $website = $website !== '' ? ToolsHelper::addSlash($website) : Uri::root();

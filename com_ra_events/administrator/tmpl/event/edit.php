@@ -157,9 +157,9 @@ if ($api_site_id > 0) {
             echo '<fieldset class="adminform">';
             echo $this->form->renderField('bookable');
             echo $this->form->renderField('requires_payment');
+            echo $this->form->renderField('fee_per_place');
             if (CardPaymentHelper::siteEnabled()) {
                 echo $this->form->renderField('card_payment_enabled');
-                echo $this->form->renderField('fee_per_place');
             }
             echo $this->form->renderField('max_bookings');
             echo $this->form->renderField('multi_guest_enabled');

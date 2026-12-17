@@ -146,10 +146,10 @@
         name="fee_per_place"
         type="number"
         label="Fee per place (£)"
-        description="What one place costs. A member booking for themselves and two guests pays three times this by card."
+        description="What one place costs, shown to members as the amount due. A member booking for themselves and two guests pays three times this. Needed for card payment."
         min="0"
         step="0.01"
-        showon="bookable:1[AND]requires_payment:1[AND]card_payment_enabled:1"
+        showon="bookable:1[AND]requires_payment:1"
         />
     <field name="max_bookings"
            size="5"
