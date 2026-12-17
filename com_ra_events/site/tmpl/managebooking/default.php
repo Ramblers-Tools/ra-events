@@ -29,18 +29,32 @@ $existingGuestCount = count($existingGuests);
 echo '<h3>Manage My Booking</h3>';
 echo '<h4>' . $item->title . '</h4>';
 echo '<p>' . HTMLHelper::_('date', $item->event_date, 'l d M y') . '</p>';
-echo '<p>Status: ' . BookingHelper::showState($item->state, $item->amount_paid, $item->requires_payment, true) . '</p>';
+echo '<p>Status: ' . BookingHelper::showState($item->state, $item->amount_paid, $item->requires_payment, true,
+                BookingHelper::amountDueFor($item->fee_per_place ?? null, $item->num_places)) . '</p>';
 
 if (CardPaymentHelper::hasAmountDue($item)) {
     $payableByCard = CardPaymentHelper::isPayable($item);
     $places = (int) $item->num_places;
     echo '<div class="card mb-3"><div class="card-body">';
     echo '<h4 class="card-title">Payment</h4>';
-    echo '<p><b>Amount due:</b> ' . BookingHelper::money(CardPaymentHelper::amountDue($item));
-    if ($places > 1) {
-        echo ' (' . $places . ' places at ' . BookingHelper::money($item->fee_per_place) . ')';
+    $paidSoFar = (float) ($item->amount_paid ?? 0);
+    if ($paidSoFar > 0) {
+        // Part paid: show what has been paid and what is left
+        echo '<p><b>Paid so far:</b> ' . BookingHelper::money($paidSoFar) . ' of ' . BookingHelper::money(CardPaymentHelper::amountDue($item));
+        if ($places > 1) {
+            echo ' (' . $places . ' places at ' . BookingHelper::money($item->fee_per_place) . ')';
+        }
+        echo '<br><b>Still to pay:</b> ' . BookingHelper::money(CardPaymentHelper::balanceDue($item)) . '</p>';
+        if (trim(strip_tags((string) $item->booking_info)) === '') {
+            echo '<p>Please contact the organiser about paying the balance.</p>';
+        }
+    } else {
+        echo '<p><b>Amount due:</b> ' . BookingHelper::money(CardPaymentHelper::amountDue($item));
+        if ($places > 1) {
+            echo ' (' . $places . ' places at ' . BookingHelper::money($item->fee_per_place) . ')';
+        }
+        echo '</p>';
     }
-    echo '</p>';
     if ($payableByCard) {
         echo '<p>' . CardPaymentHelper::payButton($item, (int) $this->menu_id) . '</p>';
         echo '<p class="small text-muted">You will be taken to Stripe\'s secure payment page. Your card details are not shared with this website.</p>';

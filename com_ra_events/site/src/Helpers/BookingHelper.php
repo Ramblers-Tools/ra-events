@@ -24,6 +24,7 @@
  * 10/12/26 RH showBookings(): not logged in, a bookable future event shows a Log in to book button
  * 17/12/26 RH optional card payment: invitation in confirmation emails, card fields on getOwnedBooking
  * 17/12/26 RH cancelling a paid booking: refund reminder in the organiser, member and treasurer emails
+ * 17/12/26 RH part payments: showState() takes the amount due and shows "Confirmed (Part paid)"; amountDueFor()
  * 17/12/26 RH showBookings(): no stray comma before "spaces available" when there are no bookings, no extra gap
  *             under the buttons, space between them; "Book someone else" / "Book myself" when the organiser sees both buttons
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
@@ -283,6 +284,30 @@ class BookingHelper {
      * An amount paid for display, e.g. £60.00; blank when nothing is recorded.
      * Not for CSV downloads, which keep the plain number.
      */
+    /**
+     * Fee per place x places, or null when the event has no fee set (then any
+     * payment counts as paid in full, as before fees were recorded)
+     */
+    public static function amountDueFor($fee_per_place, $num_places) {
+        $fee = round((float) $fee_per_place, 2);
+        $places = (int) $num_places;
+        return ($fee > 0 && $places >= 1) ? round($fee * $places, 2) : null;
+    }
+
+    /**
+     * Paid in full? With no amount due known, anything above zero counts as paid.
+     */
+    public static function isFullyPaid($amount_paid, $amount_due = null) {
+        $paid = (int) round((float) $amount_paid * 100);
+        if ($paid <= 0) {
+            return false;
+        }
+        if ($amount_due === null || (float) $amount_due <= 0) {
+            return true;
+        }
+        return $paid >= (int) round((float) $amount_due * 100);
+    }
+
     public static function money($amount) {
         if ($amount === null || $amount === '') {
             return '';
@@ -887,7 +912,7 @@ class BookingHelper {
 
     public function getBookingDetails($booking_id) {
         $sql = 'SELECT b.*, e.id, e.event_date, e.title, e.booking1, e.booking2, ';
-        $sql .= 'e.contact_id, e.requires_payment, b.num_places, p.preferred_name ';
+        $sql .= 'e.contact_id, e.requires_payment, e.fee_per_place, b.num_places, p.preferred_name ';
         $sql .= 'FROM #__ra_bookings AS b ';
         $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
         $sql .= 'INNER JOIN #__contact_details AS c ON c.id = e.contact_id ';
@@ -921,7 +946,8 @@ class BookingHelper {
             $details .= '<b>' . $item->booking2 . ':</b> ' . $item->custom2 . '<br>';
         }
 
-        $details .= BookingHelper::showState($item->state, $item->amount_paid, $item->requires_payment);
+        $details .= BookingHelper::showState($item->state, $item->amount_paid, $item->requires_payment, false,
+                        self::amountDueFor($item->fee_per_place, $item->num_places));
 
 // Lookup the contact for the event
         $sql = 'SELECT p.preferred_name FROM `#__ra_profiles` AS p ';
@@ -1114,7 +1140,7 @@ class BookingHelper {
             return '';
         }
         if (!CardPaymentHelper::isPayable($item)) {
-            return '<p><b>Amount due:</b> ' . self::money(CardPaymentHelper::amountDue($item)) . '.</p>';
+            return '<p><b>Amount due:</b> ' . self::money(CardPaymentHelper::balanceDue($item)) . '.</p>';
         }
         $website = (string) ComponentHelper::getParams('com_ra_events')->get('website_base', '');
         $website = $website !== '' ? ToolsHelper::addSlash($website) : Uri::root();
@@ -1573,7 +1599,7 @@ class BookingHelper {
      *
      * @return  string
      */
-    public static function showState($state, $amount_paid = null, $requires_payment = false, $plain = false) {
+    public static function showState($state, $amount_paid = null, $requires_payment = false, $plain = false, $amount_due = null) {
         if ($state === '' || is_null($state)) {
             return '';
         }
@@ -1586,6 +1612,9 @@ class BookingHelper {
             if (!$requires_payment) {
                 $colours = $green;
                 $label = 'Confirmed';
+            } elseif ((float) $amount_paid > 0 && !self::isFullyPaid($amount_paid, $amount_due)) {
+                $colours = array('#8d5b00', '#ffffff');   // dark amber
+                $label = 'Confirmed (Part paid)';
             } elseif ((float) $amount_paid > 0) {
                 $colours = $green;
                 $label = 'Confirmed (Paid)';

@@ -44,7 +44,7 @@ echo $toolsHelper->showEvents($this->user->id);
 // Find events on which the user has the booked
 $sql = 'SELECT e.id, e.group_code, e.event_time, e.event_date, e.title, e.bookable, ';
 $sql .= 'e.max_bookings, e.requires_payment, e.requires_ice, t.description, ';
-$sql .= 'b.id AS booking_id, b.state, b.amount_paid ';
+$sql .= 'b.id AS booking_id, b.state, b.amount_paid, b.num_places, e.fee_per_place ';
 $sql .= 'FROM #__ra_events AS e ';
 $sql .= 'INNER JOIN #__ra_bookings AS b ON b.event_id = e.id ';
 $sql .= 'INNER JOIN #__ra_event_types AS t ON t.id = e.event_type_id ';
@@ -102,7 +102,8 @@ if ($rows === false) {
         $toolsTable->add_item($row->description);
 //        $toolsTable->add_item($row->max_bookings);
 // $bookable, $event_id, $callback, $buttons = true
-        $toolsTable->add_item(BookingHelper::showState($row->state, $row->amount_paid, $row->requires_payment, true));
+        $toolsTable->add_item(BookingHelper::showState($row->state, $row->amount_paid, $row->requires_payment, true,
+                        BookingHelper::amountDueFor($row->fee_per_place, $row->num_places)));
 
         $guests = $bookingHelper->guestNames($row->booking_id);
         if (!empty($guests)) {

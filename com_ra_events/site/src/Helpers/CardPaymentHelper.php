@@ -5,6 +5,7 @@
  * @copyright  2026 Ramblers Tools
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 17/12/26 RH created - optional card payment through RA Treasurer (Stripe)
+ * 17/12/26 RH part payments: hasAmountDue() while anything is still to pay; balanceDue()
  */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -73,17 +74,24 @@ class CardPaymentHelper {
     }
 
     /**
-     * Should the member be told an amount is due? True for a confirmed, unpaid
-     * booking on a paid event with a fee set, whether or not card payment is offered.
+     * Should the member be told an amount is due? True for a confirmed booking on
+     * a paid event with a fee set that is unpaid or part paid, whether or not card
+     * payment is offered. (Card payment itself is only for an unpaid booking.)
      */
     public static function hasAmountDue(object $item): bool {
-        $amountPaid = $item->amount_paid ?? null;
-
         return (int) ($item->requires_payment ?? 0) === 1
                 && (float) ($item->fee_per_place ?? 0) > 0
                 && (int) ($item->state ?? 0) === 1
-                && ($amountPaid === null || $amountPaid === '' || (float) $amountPaid <= 0)
-                && (int) ($item->num_places ?? 0) >= 1;
+                && (int) ($item->num_places ?? 0) >= 1
+                && self::balanceDue($item) > 0;
+    }
+
+    /**
+     * What is still to pay: the amount due less anything already paid, never below zero
+     */
+    public static function balanceDue(object $item): float {
+        $paid = max(0.0, (float) ($item->amount_paid ?? 0));
+        return max(0.0, round(self::amountDue($item) - $paid, 2));
     }
 
     /**
