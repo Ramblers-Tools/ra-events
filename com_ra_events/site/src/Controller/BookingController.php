@@ -31,6 +31,7 @@
  *             booked; Make provisional icon on Confirmed rows of showBookings;
  *             showBooking only for the person booked or someone who may manage the event, shows amount paid
  * 11/12/26 CB selectUsers removed (superseded by New Booking); makeBooking comment updated
+ * 17/12/26 RH New Booking button relabelled "Book someone else", as on the event page
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -481,7 +482,7 @@ class BookingController extends FormController {
                 && $this->bookingHelper->canBookForOthers($event_id)) {
             $target_new = 'index.php?option=com_ra_events&task=booking.newBooking&event_id=' . $event_id;
             $target_new .= '&callback=showBookings&Itemid=' . $menu_id;
-            echo '<div class="ra-event-actions">' . $this->toolsHelper->buildButton($target_new, 'New Booking', false, 'darkgreen') . '</div>';
+            echo '<div class="ra-event-actions">' . $this->toolsHelper->buildButton($target_new, 'Book someone else', false, 'darkgreen') . '</div>';
         }
 
         $canEdit = false;
