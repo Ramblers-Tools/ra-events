@@ -23,6 +23,7 @@
  * 09/12/26 RH showState() takes amount_paid (recorded in com_ra_treasurer) instead of is_paid
  * 10/12/26 RH showBookings(): not logged in, a bookable future event shows a Log in to book button
  * 17/12/26 RH optional card payment: invitation in confirmation emails, card fields on getOwnedBooking
+ * 17/12/26 RH cancelling a paid booking: refund reminder in the organiser, member and treasurer emails
  * 15/11/26 RH showState(): coloured badges, "Confirmed (Unpaid)" when payment is due; getOwnedBooking returns is_paid/requires_payment
  * 16/11/26 CB change extract to CSV download
  * 29/11/26 CB remove diagnostic displays
@@ -321,6 +322,109 @@ class BookingHelper {
         $sql .= 'WHERE id=' . $id;
         $this->toolsHelper->executeCommand($sql);
         $this->sendTransitionEmail($id, 'cancelled');
+        $this->notifyRefundDue($id, $user_id);
+    }
+
+    /**
+     * How a booking was paid, or null when nothing has been paid. The payment
+     * method column is added by RA Treasurer, so it may not exist.
+     *
+     * @return  object|null  amount (float), method ('card', 'bank' or ''), booker, title, event_id
+     */
+    public function paymentForBooking($booking_id) {
+        $db = Factory::getContainer()->get('DatabaseDriver');
+        $columns = $db->getTableColumns('#__ra_bookings');
+        $method = isset($columns['payment_method']) ? 'b.payment_method' : "''";
+        $sql = 'SELECT b.amount_paid, ' . $method . ' AS payment_method, b.event_id, e.title, ';
+        $sql .= 'p.preferred_name AS booker ';
+        $sql .= 'FROM #__ra_bookings AS b ';
+        $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id ';
+        $sql .= 'LEFT JOIN #__ra_profiles AS p ON p.id = b.user_id ';
+        $sql .= 'WHERE b.id=' . (int) $booking_id;
+        $item = $this->toolsHelper->getItem($sql);
+        if (is_null($item) || (float) $item->amount_paid <= 0) {
+            return null;
+        }
+        $item->amount = (float) $item->amount_paid;
+        $item->method = (string) $item->payment_method;
+        return $item;
+    }
+
+    /**
+     * For the organiser or treasurer: the booking has been paid, so cancelling
+     * it may mean a refund. Blank when nothing has been paid.
+     */
+    public function refundNote($booking_id, $cancelled = false) {
+        $payment = $this->paymentForBooking($booking_id);
+        if (is_null($payment)) {
+            return '';
+        }
+        $how = self::paymentMethodLabel($payment->method);
+        $text = '<p><b>This booking has been paid:</b> ' . self::money($payment->amount);
+        $text .= $how === '' ? '' : ' by ' . $how;
+        $text .= '. ' . ($cancelled ? 'As it has been cancelled, a refund may be due. '
+                        : 'If the booking is cancelled, a refund may be due. ');
+        if ($payment->method === 'card') {
+            $text .= 'Card payments are refunded in the Stripe dashboard (the treasurer can do this). ';
+        } else {
+            $text .= 'Please arrange any refund with the treasurer. ';
+        }
+        $text .= 'Once refunded, the treasurer should set the amount paid back to 0.00 in RA Treasurer.</p>';
+        return $text;
+    }
+
+    public static function paymentMethodLabel($method) {
+        switch ($method) {
+            case 'card':
+                return 'card';
+            case 'bank':
+                return 'bank transfer';
+            default:
+                return '';
+        }
+    }
+
+    /**
+     * A paid booking has just been cancelled: email the treasurer, and when
+     * someone other than the member cancelled it, remind them on screen.
+     */
+    private function notifyRefundDue($booking_id, $booker_user_id) {
+        $payment = $this->paymentForBooking($booking_id);
+        if (is_null($payment)) {
+            return;
+        }
+        $app = Factory::getApplication();
+        $how = self::paymentMethodLabel($payment->method);
+        if ((int) $booker_user_id !== (int) $this->current_user_id) {
+            $message = 'This booking had been paid (' . self::money($payment->amount) . ($how === '' ? '' : ' by ' . $how) . '). ';
+            $message .= $payment->method === 'card' ? 'Refund it in the Stripe dashboard if a refund is due. '
+                    : 'Arrange any refund with the treasurer. ';
+            $message .= 'The treasurer has been emailed.';
+            $app->enqueueMessage($message, 'warning');
+        }
+
+        $to = '';
+        if (ComponentHelper::isEnabled('com_ra_treasurer')) {
+            $to = trim((string) ComponentHelper::getParams('com_ra_treasurer')->get('stripe_notify_email', ''));
+        }
+        if ($to === '') {
+            $to = (string) $app->get('mailfrom');
+        }
+        if ($to === '') {
+            return;
+        }
+        $subject = 'Paid booking cancelled: ' . $payment->booker . ', ' . $payment->title;
+        $eventHelper = new EventsHelper;
+        $body = $eventHelper->emailHeader($payment->event_id, '7');
+        $body .= 'Dear Treasurer,<br>';
+        $body .= 'The booking below has been cancelled.<br>';
+        $body .= $this->refundNote($booking_id, true);
+        $body .= $this->getBookingDetails($booking_id);
+        try {
+            $this->toolsHelper->sendEmail($to, $to, $subject, $body);
+        } catch (\Throwable $exception) {
+            // The cancellation itself has happened; a failed email must not undo it.
+        }
     }
 
     public function confirmBooking($id) {
@@ -978,6 +1082,14 @@ class BookingHelper {
         if ($kind === 'confirmed') {
             $body .= $this->cardPaymentInvitation($booking_id);
         }
+        if ($kind === 'cancelled') {
+            $payment = $this->paymentForBooking($booking_id);
+            if (!is_null($payment)) {
+                $body .= '<p>You paid ' . self::money($payment->amount) . ' for this booking. ';
+                $body .= 'If a refund is due, the organiser or treasurer will arrange it';
+                $body .= $payment->method === 'card' ? ' to the card you paid with.</p>' : '.</p>';
+            }
+        }
         $body .= $this->getBookingDetails($booking_id);
         $this->toolsHelper->sendEmail($item->email, $item->email, $subject, $body);
         return true;
@@ -1057,6 +1169,7 @@ class BookingHelper {
         $body = $eventHelper->emailHeader($item->event_id, '9');
         $body .= 'Dear ' . $item->organiser . ',<br>';
         $body .= $intro . '<br>';
+        $body .= $this->refundNote($booking_id, $kind == 'cancelled');
         $body .= $this->getBookingDetails($booking_id);
         $this->toolsHelper->sendEmail($item->organiser_email, $item->organiser_email, $subject, $body);
         return true;
