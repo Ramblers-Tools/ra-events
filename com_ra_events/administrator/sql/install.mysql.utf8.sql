@@ -18,6 +18,7 @@
 # 09/12/26 RH ra_bookings.amount_paid (also added by RA Treasurer), read for paid status
 # 09/12/26 RH ra_ice_contacts.consent_date: when the member agreed to us keeping their details
 # 16/11/27 CB added expiry_date to ice_contacts
+# 17/12/26 RH card_payment_enabled/fee_per_place on ra_events (card payment through RA Treasurer)
 #-------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `#__ra_bookings` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -97,6 +98,8 @@ CREATE TABLE IF NOT EXISTS `#__ra_events` (
     `share_date` DATETIME NULL DEFAULT NULL,
     `bookable`INT DEFAULT '0',
     `requires_payment` INT DEFAULT '0',
+    `card_payment_enabled` TINYINT NOT NULL DEFAULT 0,
+    `fee_per_place` DECIMAL(7,2) NULL DEFAULT NULL,
     `max_bookings`INT DEFAULT '20',
     `waiting_list_enabled` INT DEFAULT '0',
     `multi_guest_enabled` INT DEFAULT '0',

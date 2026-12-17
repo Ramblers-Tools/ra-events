@@ -39,6 +39,7 @@ class Booking_reportsController extends FormController {
     protected $iceHelper;
     protected $requires_ice;
     protected $requires_payment;
+    protected $fee_per_place;
     protected $toolsHelper;
     protected $user_id;
     protected $user;
@@ -508,7 +509,7 @@ class Booking_reportsController extends FormController {
 
     private function lookupEvent($event_id) {
         $sql = 'SELECT e.id, e.event_type_id, e.event_date, e.event_date_end, e.title, ';
-        $sql .= 'e.api_site_id, e.booking1, e.booking2, e.max_bookings, e.requires_ice,';
+        $sql .= 'e.api_site_id, e.booking1, e.booking2, e.max_bookings, e.requires_ice, e.requires_payment, e.fee_per_place, ';
         $sql .= 't.description AS `event_type` ';
         $sql .= 'FROM #__ra_events AS e ';
         $sql .= 'INNER JOIN #__ra_event_types AS t ON t.id = e.event_type_id ';
@@ -534,7 +535,9 @@ class Booking_reportsController extends FormController {
         echo ' <b>' . $event->title . '</b></h4>';
         echo 'Number of places: ' . $event->max_bookings . '<br>';
         echo 'Requires ICE details: ' . ($event->requires_ice == 1 ? 'Yes' : 'No') . '<br>';
-        $this->requires_payment = $item->requires_payment;
+        // 17/12/26 RH read from the event ($item was never set, so statuses never showed paid or unpaid)
+        $this->requires_payment = $event->requires_payment;
+        $this->fee_per_place = $event->fee_per_place;
         // See if custom booking fields have been defined
         $this->checkCustom($event);
     }
@@ -618,7 +621,8 @@ class Booking_reportsController extends FormController {
     private function status($event) {
         // Removes the string 'Status:'
 
-        $status = BookingHelper::showState($event->state, $event->amount_paid, $this->requires_payment);
+        $status = BookingHelper::showState($event->state, $event->amount_paid, $this->requires_payment, false,
+                        BookingHelper::amountDueFor($this->fee_per_place, $event->num_places ?? 0));
         return str_replace('Status:', '', $status);
     }
 

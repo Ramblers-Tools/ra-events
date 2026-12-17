@@ -113,6 +113,24 @@
                 <option value="1">JYES</option>
                 <option value="0">JNO</option>
         </field>
+        <field
+            name="card_payment_enabled"
+            type="radio"
+            label="Allow card payment"
+            description="Let members pay by card (Stripe) once you have confirmed their booking. Bank transfer stays available."
+            default="0"
+            >
+                <option value="1">JYES</option>
+                <option value="0">JNO</option>
+        </field>
+        <field
+            name="fee_per_place"
+            type="number"
+            label="Fee per place (£)"
+            description="What one place costs, shown to members as the amount due. A member booking for themselves and two guests pays three times this. Needed for card payment."
+            min="0"
+            step="0.01"
+            />
         <field name="max_bookings"
                size="5"
                maxlength="3"

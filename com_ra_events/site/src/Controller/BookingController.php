@@ -32,6 +32,7 @@
  *             showBooking only for the person booked or someone who may manage the event, shows amount paid
  * 11/12/26 CB selectUsers removed (superseded by New Booking); makeBooking comment updated
  * 17/12/26 RH New Booking button relabelled "Book someone else", as on the event page
+ * 17/12/26 RH part payments: "Confirmed (Part paid)" on Show Bookings; paid places count only bookings paid in full
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -465,7 +466,7 @@ class BookingController extends FormController {
         $print = $this->app->input->getWord('print', 'N');
 // Set up callback so after editing a booking, control passes back to here
         $this->app->setUserState('com_ra_events.event.callback', 'showBookings');
-        $sql = 'SELECT e.id, e.title, e.booking1, e.booking2, e.event_date, e.requires_payment, e.max_bookings, e.requires_ice, c.user_id, ';
+        $sql = 'SELECT e.id, e.title, e.booking1, e.booking2, e.event_date, e.requires_payment, e.fee_per_place, e.max_bookings, e.requires_ice, c.user_id, ';
         $sql .= 'e.bookable, e.state AS event_state ';
         $sql .= 'FROM #__ra_events AS e ';
         $sql .= 'INNER JOIN #__contact_details AS c ON c.id = e.contact_id ';
@@ -558,13 +559,14 @@ class BookingController extends FormController {
             } elseif ($row->state == 1) {
                 $confirmed_bookings++;
                 $confirmed_places = $confirmed_places + $row->num_places;
-                if ($item->requires_payment && (float) $row->amount_paid > 0) {
+                if ($item->requires_payment && BookingHelper::isFullyPaid($row->amount_paid, BookingHelper::amountDueFor($item->fee_per_place, $row->num_places))) {
                     $paid_bookings++;
                     $paid_places = $paid_places + $row->num_places;
                 }
             }
 //$table->add_item($row->title);
-            $table->add_item(BookingHelper::showState($row->state, $row->amount_paid, $item->requires_payment, true));
+            $table->add_item(BookingHelper::showState($row->state, $row->amount_paid, $item->requires_payment, true,
+                            BookingHelper::amountDueFor($item->fee_per_place, $row->num_places)));
             if ($row->preferred_name == '') {
                 $table->add_item('<b>User ' . $row->user_id . '</b>');
                 $message = 'Please check Backend>RA Dashboard>MailMan Reports>Contacts Report for user ' . $row->user_id;
