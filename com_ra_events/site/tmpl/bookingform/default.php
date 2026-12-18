@@ -8,6 +8,8 @@
  * 28/09/25 CB show Terms
  * 23/11/26 CB change label of guest_count dropdown
  * 11/12/26 CB New Booking: choose the person with the user picker; otherwise user_id is hidden
+ * 18/12/26 RH a new booking on a full event shows Waitlisted and "Add to waiting list" (or no Submit
+ *             if there is no waiting list) instead of letting it go over the limit; real waiting list count
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -73,7 +75,7 @@ echo $this->intro;
         <div class="control-group">
             <?php
             $sql = 'SELECT booking1, booking1_hint, booking2, booking2_hint, ';
-            $sql .= 'multi_guest_enabled, max_guests, requires_ice ';
+            $sql .= 'multi_guest_enabled, max_guests, requires_ice, waiting_list_enabled ';
             $sql .= 'FROM #__ra_events WHERE id=' . $this->event_id;
             $event = $toolsHelper->getItem($sql);
             $isMultiGuestEvent = ($event->multi_guest_enabled == 1);
@@ -109,6 +111,23 @@ echo $this->intro;
             $sql .= 'AND e.state=1 ';
             $sql .= 'AND b.state=0 ';
             $provisional = $this->toolsHelper->getValue($sql);
+            // SUM() of no rows is NULL, which printed as nothing
+            $confirmed = (int) $confirmed;
+            $provisional = (int) $provisional;
+            $max_places = (int) $max_places;
+            $sql = 'SELECT SUM(num_places) FROM #__ra_bookings WHERE event_id=' . (int) $this->event_id . ' AND state=-1';
+            $waiting = (int) $this->toolsHelper->getValue($sql);
+            // A new booking on a full event goes on the waiting list (the model makes
+            // sure of it when saving); with no waiting list it cannot be made at all
+            $eventFull = ($this->item->id == 0) && ($confirmed + $provisional >= $max_places);
+            $toWaitingList = $eventFull && ($event->waiting_list_enabled == 1);
+            if ($toWaitingList) {
+                $this->canState = false;
+                $state_value = -1;
+                $state_string = 'Waitlisted';
+            } elseif ($eventFull) {
+                $this->canSave = false;
+            }
 
             if ($isMultiGuestEvent) {
                 // Guest count picker + N guest-name inputs, revealed by JS. Not part of
@@ -177,18 +196,27 @@ echo $this->intro;
              echo ', Provisional places: <b>' . $provisional . '</b>';
 
             echo '<br>';
-            if($confirmed >= $max_places){
+            $message1 = '';
+            $message2 = '';
+            if ($toWaitingList) {
+                $message1 = 'Fully booked - this booking will go on the waiting list';
+                $message2 = $waiting . ' already on the waiting list';
+            } elseif ($eventFull) {
                 $message1 = 'Fully booked';
-                $waiting = $confirmed + $provisional - $max_places;
-                $message2 = $waiting .  ' already on the waiting list';
+                $message2 = 'This event has no waiting list, so no more bookings can be made';
+            } elseif ($confirmed >= $max_places) {
+                $message1 = 'Fully booked';
+                $message2 = $waiting . ' already on the waiting list';
                 $this->canState = false;
             } elseif (($confirmed + $provisional) > $max_places) {
                 $message1 = 'Over subscribed';
                 $message2 = 'Bookings are confirmed on a first-come-first-served basis';
                 $this->canState = false;
             }
-            echo '<div style="color: red;"><b>' . $message1 . '</b><br>';
-            echo $message2 . '</div><br>';
+            if ($message1 !== '') {
+                echo '<div style="color: red;"><b>' . $message1 . '</b><br>';
+                echo $message2 . '</div><br>';
+            }
 //            if ($confirmed_bookings + $num_requested > $max_bookings) {               
 //                echo '<div style="color: red;"><b>Overbooked! WARNING: Only ' . $available . ' places are available for this Event. ';
  //               echo 'You have requested ' . $num_requested . ' places. </b></div><br>';
@@ -222,7 +250,7 @@ echo $this->intro;
                 <?php if ($this->canSave): ?>
                     <button type="submit" id="booking-submit" class="validate btn btn-primary">
                         <span class="fas fa-check" aria-hidden="true"></span>
-                        <?php echo Text::_('JSUBMIT'); ?>
+                        <?php echo $toWaitingList ? 'Add to waiting list' : Text::_('JSUBMIT'); ?>
                     </button>
                 <?php endif; ?>
                 <a class="btn btn-danger"

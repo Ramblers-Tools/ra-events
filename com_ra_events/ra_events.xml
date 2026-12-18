@@ -65,17 +65,18 @@
     12/12/26 CB version 2.20.9 - admin booking form handles a variable number of guests (stored in the guests table) and the event's two questions, and shows the amount paid read-only; Waitlisted added to the booking status lists; editing a booking no longer resets a waitlisted or cancelled status; answers to the event's questions keep spaces and punctuation
     17/12/26 RH version 2.20.10 - event booking box: "Book someone else" (was New Booking) and "Book myself" beside it, no stray comma before "spaces available" when there are no bookings, spacing between the buttons
     17/12/26 RH version 2.21.0 - optional Pay by card (Stripe, through RA Treasurer 1.2.0) for confirmed bookings
+    18/12/26 RH version 2.21.1 - "Book someone else" on a full event puts the booking on the waiting list (or refuses it if there is none) instead of going over the limit; the booking form shows Waitlisted and "Add to waiting list", the real waiting list count, and 0 for empty counts
 -->
 <extension type="component" version="4.0" method="upgrade">
     <name>RA Events</name>
     <element>com_ra_events</element>
-    <creationDate>17 Dec 2026</creationDate>
+    <creationDate>18 Dec 2026</creationDate>
     <copyright>Copyright (C) 2022. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
     <author>Charlie Bigley</author>
     <authorEmail>webmaster@bigley.me.uk</authorEmail>
     <authorUrl>https://docs.stokeandnewcastleramblers.org.uk</authorUrl>
-    <version>2.21.0</version>
+    <version>2.21.1</version>
     <description>Support for Events and Bookings</description>
     <namespace path="src">Ramblers\Component\Ra_events</namespace>   
     <scriptfile>script.php</scriptfile>	

@@ -178,6 +178,19 @@ class BookingformController extends FormController {
         return (int) $toolsHelper->getValue($sql) === 1;
     }
 
+    /**
+     * A new booking on a full event that has a waiting list: the model saves it as
+     * Waitlisted, so the guest capacity check must not refuse it first
+     */
+    private function goesOnWaitingList($event, $event_id) {
+        if (empty($event->waiting_list_enabled)) {
+            return false;
+        }
+        $toolsHelper = new ToolsHelper;
+        $sql = 'SELECT SUM(num_places) FROM #__ra_bookings WHERE event_id=' . (int) $event_id . ' AND state IN (0,1)';
+        return (int) $toolsHelper->getValue($sql) >= (int) $event->max_bookings;
+    }
+
     private function lookupEvent($booking_id) {
         if ($booking_id == 0) {
             $event_id = $this->app->getUserState('com_ra_events.bookingform.event_id', 0);
@@ -229,7 +242,7 @@ class BookingformController extends FormController {
 
         $event_id = (int) $this->app->getUserState('com_ra_events.bookingform.event_id', 0);
         $toolsHelper = new ToolsHelper;
-        $sql = 'SELECT multi_guest_enabled, max_guests, max_bookings FROM #__ra_events WHERE id=' . $event_id;
+        $sql = 'SELECT multi_guest_enabled, max_guests, max_bookings, waiting_list_enabled FROM #__ra_events WHERE id=' . $event_id;
         $event = $toolsHelper->getItem($sql);
         $isMultiGuestEvent = (!is_null($event) && $event->multi_guest_enabled == 1);
 
@@ -246,11 +259,12 @@ class BookingformController extends FormController {
                     })) < $guestCount) {
                 $this->app->enqueueMessage('All guest names must be given', 'error');
                 $error = true;
-            } elseif ($this->app->getUserState('com_ra_events.bookingform.waitlist', 0)) {
-                // This booking is deliberately going onto the waiting list (organiser
-                // used "Add to wait list", or the event was already full when the
-                // booker started) - it's meant to exceed max_bookings, so the capacity
-                // check below doesn't apply here.
+            } elseif ($this->app->getUserState('com_ra_events.bookingform.waitlist', 0)
+                    || (empty($data['id']) && $this->goesOnWaitingList($event, $event_id))) {
+                // This booking is going onto the waiting list (the member used "Add me
+                // to waiting list", or the event is full and has a waiting list - the
+                // model then saves it as Waitlisted) - it's meant to exceed max_bookings,
+                // so the capacity check below doesn't apply here.
             } else {
                 // Server-side capacity enforcement - the form only offers options that
                 // fit at the time it was rendered, but re-check here too since capacity
@@ -362,7 +376,12 @@ class BookingformController extends FormController {
             $model->checkin($return);
         }
         if (!empty($return) && !$alreadyBooked) {
-            $this->setMessage($isNew ? 'Booking created' : 'Booking updated');
+            if ($isNew && (int) $toolsHelper->getValue('SELECT state FROM #__ra_bookings WHERE id=' . (int) $return) === -1) {
+                // The event was full, so the model put the booking on the waiting list
+                $this->setMessage('The event is fully booked, so the booking has been added to the waiting list', 'warning');
+            } else {
+                $this->setMessage($isNew ? 'Booking created' : 'Booking updated');
+            }
         }
 
         if ($event_id == 0) {

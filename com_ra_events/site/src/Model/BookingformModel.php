@@ -362,19 +362,30 @@ class BookingformModel extends FormModel implements CurrentUserInterface {
         $toolsHelper = new ToolsHelper;
         $bookingHelper = New BookingHelper;
 
-        $waitlist = Factory::getApplication()->getUserState('com_ra_events.bookingform.waitlist', 0);
         Factory::getApplication()->setUserState('com_ra_events.bookingform.waitlist', 0);
-        if ($waitlist && empty($id)) {
-            // Re-validate at save time - the event may no longer be full if someone else's
-            // booking was cancelled between the button being shown and the form being saved
+        if (empty($id)) {
+            // Capacity is checked here for every new booking, whatever the form posted:
+            // the event may have filled up (or a place come free) since the form was
+            // shown, and "Book someone else" posts Confirmed by default. A full event
+            // puts the booking on the waiting list, or refuses it if there is none.
             $sql = 'SELECT max_bookings, waiting_list_enabled FROM #__ra_events WHERE id=' . (int) $data['event_id'];
             $event = $toolsHelper->getItem($sql);
             $sql = 'SELECT SUM(num_places) AS tot FROM #__ra_bookings ';
             $sql .= 'WHERE event_id=' . (int) $data['event_id'] . ' AND state IN (0,1)';
-            $active_places = $toolsHelper->getValue($sql);
-            $active_places = is_null($active_places) ? 0 : $active_places;
-            if ($event->waiting_list_enabled && $active_places >= $event->max_bookings) {
-                $data['state'] = -1;
+            $active_places = (int) $toolsHelper->getValue($sql);
+            $requested = max(1, (int) ($data['num_places'] ?? 1));
+            if (!is_null($event) && (int) $event->max_bookings > 0) {
+                if ($active_places >= $event->max_bookings) {
+                    if ($event->waiting_list_enabled) {
+                        $data['state'] = -1;
+                    } else {
+                        $this->setError('This event is fully booked');
+                        return false;
+                    }
+                } elseif ($active_places + $requested > $event->max_bookings) {
+                    $this->setError('Not enough places left for this booking');
+                    return false;
+                }
             }
         }
 
