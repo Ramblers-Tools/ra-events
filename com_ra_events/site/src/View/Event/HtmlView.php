@@ -9,7 +9,8 @@
  * 07/04/26 CB showButton
  * 15/11/26 RH one ToolsHelper; "awaiting review" notice; $this->user in the edit check
  * 16/11/26 CB replaced bookingReports with booking_reports.showMenu
- * 18/12/26 RH Edit Event button also for the Event manager who created the event (EventsHelper::canEditEvent)
+ * 18/12/26 RH Edit Event button also for the Event manager who created the event (EventsHelper::canEditEvent);
+ *             $canEditEvent set again for the booking buttons (2.22.0 dropped it); Publish button for reviewers
  */
 
 namespace Ramblers\Component\Ra_events\Site\View\Event;
@@ -89,7 +90,11 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
 
         // Only the organiser (or an editor) gets this far with an unpublished event
         if ($this->item->state == 0) {
-            $app->enqueueMessage('This event is awaiting review by an administrator, so it is not yet visible to others.', 'notice');
+            if ((new EventsHelper)->canPublishDirectly()) {
+                $app->enqueueMessage('This event is awaiting review. Check it, then use Publish to put it on the site.', 'notice');
+            } else {
+                $app->enqueueMessage('This event is awaiting review by an administrator, so it is not yet visible to others.', 'notice');
+            }
         }
 
         $this->bookingHelper = new BookingHelper;
@@ -239,10 +244,16 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
 
         // The event's own organiser, a user with core.edit, or the Event manager who created it
         $eventsHelper = new EventsHelper;
-        if ($eventsHelper->canEditEvent($this->item)) {
+        $canEditEvent = $eventsHelper->canEditEvent($this->item);
+        if ($canEditEvent) {
             $edit_event_target = 'index.php?option=com_ra_events&task=eventform.edit&id=' . $this->item->id;
             $edit_event_target .= '&Itemid=' . $this->menu_id;
             $buttons .= $this->toolsHelper->buildButton($edit_event_target, 'Edit Event', false, 'sunrise');
+        }
+        // Reviewers publish an event that is awaiting review
+        if ((int) $this->item->state === 0 && $eventsHelper->canPublishDirectly()) {
+            $buttons .= $this->toolsHelper->buildTaskButton('com_ra_events', 'event.publishEvent', 'Publish',
+                    ['id' => (int) $this->item->id, 'Itemid' => (int) $this->menu_id], 'darkgreen');
         }
 
         // get any bookings, confirmed or provisional

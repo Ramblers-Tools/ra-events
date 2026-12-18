@@ -13,7 +13,8 @@
  * 19/02/25 CB set up $this->user from getCurrentUser
  * protected $layout;
  * 15/11/26 RH one shared ToolsHelper; canEditEvent() for the list's Edit links; fix lookupContact
- * 18/12/26 RH Edit link also for the Event manager who created the event for someone else
+ * 18/12/26 RH Edit link also for the Event manager who created the event for someone else, and
+ *             for users with "Publish events" on events awaiting review
  *
  */
 
@@ -197,6 +198,10 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
             return true;
         }
         if ($this->ownContactId > 0 && $this->ownContactId == (int) $item->contact_id) {
+            return true;
+        }
+        // Whoever publishes events may tidy up one awaiting review
+        if ((int) $item->state === 0 && $this->user->authorise('ra_events.event.publish', 'com_ra_events')) {
             return true;
         }
         // An Event manager edits the events they created for someone else

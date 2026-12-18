@@ -10,7 +10,8 @@
  * 23/03/25 CB use getCurrentUser
  * 16/06/25 CB set up api site
  * 15/11/26 RH the organiser may open their own event while it's awaiting review
- * 18/12/26 RH an Event manager may open an event they created for someone else while it is awaiting review
+ * 18/12/26 RH an Event manager may open an event they created for someone else while it is awaiting review;
+ *             users with "Publish events" may open any event awaiting review
  */
 
 namespace Ramblers\Component\Ra_events\Site\Model;
@@ -90,8 +91,12 @@ class EventModel extends ItemModel implements CurrentUserInterface {
      * @return  boolean
      */
     protected function isManagedEvent($created_by) {
-        // An Event manager can see the events they created for someone else
+        // An Event manager can see the events they created for someone else, and
+        // whoever publishes events can see all of them awaiting review
         $user = $this->getCurrentUser();
+        if ($user->id > 0 && $user->authorise('ra_events.event.publish', 'com_ra_events')) {
+            return true;
+        }
         return $user->id > 0 && (int) $created_by === (int) $user->id
                 && $user->authorise('ra_events.organiser.choose', 'com_ra_events');
     }

@@ -67,6 +67,7 @@
     17/12/26 RH version 2.21.0 - optional Pay by card (Stripe, through RA Treasurer 1.2.0) for confirmed bookings
     18/12/26 RH version 2.21.1 - "Book someone else" on a full event puts the booking on the waiting list (or refuses it if there is none) instead of going over the limit; the booking form shows Waitlisted and "Add to waiting list", the real waiting list count, and 0 for empty counts
     18/12/26 RH version 2.22.0 - new permission "Create events for another organiser" (give it to an Event manager group): on the front-end event form they choose the organiser, and they can see and edit the events they created for someone else
+    18/12/26 RH version 2.23.0 - new permission "Publish events" (give it to an Event manager group): their own new front-end events are published straight away; they see, edit and publish (Publish button on the event page) events others have submitted, and are emailed when one is submitted. Fix: the booking buttons on the event page were missing for organisers in 2.22.0
 -->
 <extension type="component" version="4.0" method="upgrade">
     <name>RA Events</name>
@@ -77,7 +78,7 @@
     <author>Charlie Bigley</author>
     <authorEmail>webmaster@bigley.me.uk</authorEmail>
     <authorUrl>https://docs.stokeandnewcastleramblers.org.uk</authorUrl>
-    <version>2.22.0</version>
+    <version>2.23.0</version>
     <description>Support for Events and Bookings</description>
     <namespace path="src">Ramblers\Component\Ra_events</namespace>   
     <scriptfile>script.php</scriptfile>	
