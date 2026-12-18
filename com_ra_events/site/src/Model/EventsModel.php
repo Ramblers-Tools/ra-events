@@ -22,6 +22,7 @@
  * 20/01/26 CB remove diagnostic display
  * 04/02/26 CB return actual fields for details/reports/minutes
  * 15/11/26 RH organisers also see their own events awaiting review
+ * 18/12/26 RH Event managers also see the events they created for someone else awaiting review
  */
 
 namespace Ramblers\Component\Ra_events\Site\Model;
@@ -177,6 +178,11 @@ class EventsModel extends ListModel {
         }
         if ($ownContactId > 0) {
             $visible .= ' OR (a.state = 0 AND a.contact_id = ' . $ownContactId . ')';
+        }
+        // An Event manager also sees the events they created for someone else
+        $identity = Factory::getApplication()->getIdentity();
+        if ($identity->id > 0 && $identity->authorise('ra_events.organiser.choose', 'com_ra_events')) {
+            $visible .= ' OR (a.state = 0 AND a.created_by = ' . (int) $identity->id . ')';
         }
         $query->where('(' . $visible . ')');
         // The Event Type will have been set up in the __construct function, depending on the menu parameter

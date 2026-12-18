@@ -13,6 +13,7 @@
  * 19/02/25 CB set up $this->user from getCurrentUser
  * protected $layout;
  * 15/11/26 RH one shared ToolsHelper; canEditEvent() for the list's Edit links; fix lookupContact
+ * 18/12/26 RH Edit link also for the Event manager who created the event for someone else
  *
  */
 
@@ -46,6 +47,13 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
     protected $max_chars;
     protected $menu_id;
     protected $ownContactId;
+
+    /**
+     * Event manager: may edit the events they created for another organiser
+     *
+     * @var  bool
+     */
+    protected $canChooseOrganiser = false;
     protected $pagination;
     protected $show_group;
     protected $state;
@@ -95,6 +103,7 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
         // page and EventformModel - core.edit for any event, else the organiser
         // for their own. Looked up once here rather than per row.
         $this->canEditAll = $this->user->authorise('core.edit', 'com_ra_events');
+        $this->canChooseOrganiser = $this->user->authorise('ra_events.organiser.choose', 'com_ra_events');
         $this->ownContactId = 0;
         if ($this->user->id > 0) {
             $eventsHelper = new EventsHelper;
@@ -187,7 +196,11 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
         if ($this->canEditAll) {
             return true;
         }
-        return $this->ownContactId > 0 && $this->ownContactId == (int) $item->contact_id;
+        if ($this->ownContactId > 0 && $this->ownContactId == (int) $item->contact_id) {
+            return true;
+        }
+        // An Event manager edits the events they created for someone else
+        return $this->canChooseOrganiser && (int) $item->created_by === (int) $this->user->id;
     }
 
     /**

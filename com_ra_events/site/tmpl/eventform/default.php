@@ -9,6 +9,7 @@
  *              type, live JS toggle for the (user-editable) bookable group -
  *              the site theme doesn't reliably run Joomla's core "showon" JS
  * 26/08/26 RH grouped fields into uitab tabs, mirroring the admin edit form
+ * 18/12/26 RH Organiser picker first on Common fields for Event managers; hidden for everyone else
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -27,6 +28,8 @@ $isCommittee = ($this->item->event_type_id == 1);
 $isHolidayWeekend = ($this->item->event_type_id == 4);
 $isBookable = ($this->item->bookable == 1);
 $isMultiGuest = ($this->item->multi_guest_enabled == 1);
+// Event managers choose the organiser (EventformModel::getForm makes it a picker)
+$chooseOrganiser = ($this->form->getFieldAttribute('contact_id', 'type') === 'racontact');
 
 if ($isCommittee) {
     $this->form->setFieldAttribute('details', 'label', 'Agenda');
@@ -47,7 +50,7 @@ if ($isNew) {
 
         <?php echo $this->form->getInput('id'); ?>
         <?php echo $this->form->getInput('state'); ?>
-        <?php echo $this->form->getInput('contact_id'); ?>
+        <?php if (!$chooseOrganiser) echo $this->form->getInput('contact_id'); ?>
         <?php echo $this->form->getInput('event_type_id'); ?>
         <?php echo $this->form->getInput('api_site_id'); ?>
         <?php echo $this->form->getInput('original_id'); ?>
@@ -62,6 +65,7 @@ if ($isNew) {
         <?php echo HTMLHelper::_('uitab.startTabSet', 'eventformTab', array('active' => 'eventform-common')); ?>
 
         <?php echo HTMLHelper::_('uitab.addTab', 'eventformTab', 'eventform-common', 'Common fields'); ?>
+        <?php if ($chooseOrganiser) echo $this->form->renderField('contact_id'); ?>
         <?php echo $this->form->renderField('event_date'); ?>
         <?php if ($isHolidayWeekend): ?>
             <?php

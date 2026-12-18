@@ -10,6 +10,7 @@
  * 23/03/25 CB use getCurrentUser
  * 16/06/25 CB set up api site
  * 15/11/26 RH the organiser may open their own event while it's awaiting review
+ * 18/12/26 RH an Event manager may open an event they created for someone else while it is awaiting review
  */
 
 namespace Ramblers\Component\Ra_events\Site\Model;
@@ -88,6 +89,13 @@ class EventModel extends ItemModel implements CurrentUserInterface {
      *
      * @return  boolean
      */
+    protected function isManagedEvent($created_by) {
+        // An Event manager can see the events they created for someone else
+        $user = $this->getCurrentUser();
+        return $user->id > 0 && (int) $created_by === (int) $user->id
+                && $user->authorise('ra_events.organiser.choose', 'com_ra_events');
+    }
+
     protected function isOwnEvent($contact_id) {
         if ((int) $contact_id <= 0 || $this->getCurrentUser()->id <= 0) {
             return false;
@@ -125,7 +133,8 @@ class EventModel extends ItemModel implements CurrentUserInterface {
                 // review (state 0), e.g. straight after creating it.
                 if ($published = $this->getState('filter.published')) {
                     if (isset($table->state) && $table->state != $published
-                            && !($table->state == 0 && $this->isOwnEvent($table->contact_id))) {
+                            && !($table->state == 0 && ($this->isOwnEvent($table->contact_id)
+                                || $this->isManagedEvent($table->created_by)))) {
                         throw new \Exception(Text::_('COM_RA_EVENTS_ITEM_NOT_LOADED'), 403);
                     }
                 }

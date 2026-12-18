@@ -9,6 +9,7 @@
  * 07/04/26 CB showButton
  * 15/11/26 RH one ToolsHelper; "awaiting review" notice; $this->user in the edit check
  * 16/11/26 CB replaced bookingReports with booking_reports.showMenu
+ * 18/12/26 RH Edit Event button also for the Event manager who created the event (EventsHelper::canEditEvent)
  */
 
 namespace Ramblers\Component\Ra_events\Site\View\Event;
@@ -236,12 +237,9 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
         }
         $buttons = $this->toolsHelper->backButton(Route::_($back));
 
-        // Only the event's own organiser (or a user with core.edit) may edit it
+        // The event's own organiser, a user with core.edit, or the Event manager who created it
         $eventsHelper = new EventsHelper;
-        $ownContact = $eventsHelper->lookupContactid();
-        $canEditEvent = $this->user->authorise('core.edit', 'com_ra_events')
-                || (!is_null($ownContact) && $ownContact == $this->item->contact_id);
-        if ($canEditEvent) {
+        if ($eventsHelper->canEditEvent($this->item)) {
             $edit_event_target = 'index.php?option=com_ra_events&task=eventform.edit&id=' . $this->item->id;
             $edit_event_target .= '&Itemid=' . $this->menu_id;
             $buttons .= $this->toolsHelper->buildButton($edit_event_target, 'Edit Event', false, 'sunrise');
