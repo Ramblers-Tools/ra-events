@@ -17,6 +17,8 @@
  * 06/04/26 CB registerEmails
  * 03/08/26 CB get website_base from com_ra_tools, not com_ra_events
  * 29/11/26 CB dumpShared: Super Users only
+ * 18/12/26 RH canChooseOrganiser() and canEditEvent(): Event managers choose the organiser of a
+ *             front-end event, and edit the events they created for someone else
  */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -418,6 +420,47 @@ class EventsHelper {
         $sql .= 'WHERE c.id=' . $contact_id;
 //       $email = $contact_id;
         return $this->toolsHelper->getValue($sql);
+    }
+
+    /**
+     * May the current user choose the organiser on the front-end event form?
+     * Granted by the "Create events for another organiser" permission (Super Users always).
+     */
+    public function canChooseOrganiser() {
+        return Factory::getApplication()->getIdentity()->authorise('ra_events.organiser.choose', 'com_ra_events');
+    }
+
+    /**
+     * May the current user edit this event on the front end? Anyone with core.edit,
+     * the event's own organiser, or an Event manager who created it for someone else.
+     *
+     * @param   object  $event  Needs contact_id and created_by
+     */
+    public function canEditEvent($event) {
+        $user = Factory::getApplication()->getIdentity();
+        if ($user->id == 0) {
+            return false;
+        }
+        if ($user->authorise('core.edit', 'com_ra_events')) {
+            return true;
+        }
+        $ownContact = (int) $this->lookupContactid();
+        if ($ownContact > 0 && $ownContact == (int) $event->contact_id) {
+            return true;
+        }
+        return $this->canChooseOrganiser() && (int) $event->created_by === (int) $user->id;
+    }
+
+    /**
+     * A contact that can be an event's organiser: linked to a user with an RA profile
+     * (the same list the organiser picker offers)
+     */
+    public function isOrganiserContact($contact_id) {
+        $sql = 'SELECT COUNT(*) FROM #__contact_details AS c ';
+        $sql .= 'INNER JOIN #__ra_profiles AS p ON p.id = c.user_id ';
+        $sql .= 'INNER JOIN #__users AS u ON u.id = c.user_id ';
+        $sql .= 'WHERE c.id=' . (int) $contact_id;
+        return (int) $this->toolsHelper->getValue($sql) > 0;
     }
 
     public function lookupContactid() {

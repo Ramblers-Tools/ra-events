@@ -5,6 +5,8 @@
  * @package    com_ra_events
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 25/08/26 RH created - front-end event create/edit for organisers
+ * 18/12/26 RH Event managers ("Create events for another organiser" permission) choose the
+ *             organiser with the RA Tools contact picker, and may edit events they created for someone else
  */
 
 namespace Ramblers\Component\Ra_events\Site\Model;
@@ -87,13 +89,8 @@ class EventformModel extends FormModel implements CurrentUserInterface {
         $this->item = ArrayHelper::toObject($properties, CMSObject::class);
 
         if ($table->load($id) && !empty($table->id)) {
-            $user = $this->getCurrentUser();
-            $ownContact = $this->currentContactId();
-
-            $canEdit = $user->authorise('core.edit', 'com_ra_events')
-                    || ($ownContact > 0 && $ownContact == $table->contact_id);
-
-            if (!$canEdit) {
+            $eventsHelper = new EventsHelper;
+            if (!$eventsHelper->canEditEvent($table)) {
                 throw new \Exception(Text::_('JERROR_ALERTNOAUTHOR'), 403);
             }
 
@@ -102,6 +99,8 @@ class EventformModel extends FormModel implements CurrentUserInterface {
         } else {
             // New event - step 1 (choose type) already recorded the type in userstate
             $this->item->event_type_id = (int) Factory::getApplication()->getUserState('com_ra_events.edit.event.type_id', 0);
+            // The organiser picker (Event managers) starts on the user themselves
+            $this->item->contact_id = $this->currentContactId();
         }
 
         return $this->item;
@@ -189,6 +188,16 @@ class EventformModel extends FormModel implements CurrentUserInterface {
             return false;
         }
 
+        // Event managers choose the organiser; for everyone else it stays hidden
+        // and save() sets it to their own contact
+        $eventsHelper = new EventsHelper;
+        if ($eventsHelper->canChooseOrganiser()) {
+            $form->setField(new \SimpleXMLElement(
+                    '<field name="contact_id" type="racontact" label="Organiser" required="true" filter="int" '
+                    . 'description="The person organising this event: they can edit it and are the contact for bookings">'
+                    . '<option value="">- Choose the organiser -</option></field>'));
+        }
+
         return $form;
     }
 
@@ -211,8 +220,9 @@ class EventformModel extends FormModel implements CurrentUserInterface {
      * Method to save the form data.
      *
      * New events are always created unpublished (state=0) pending admin review,
-     * always bookable, and are always owned by the current user's own contact
-     * record - contact_id is never taken from posted data.
+     * always bookable, and are owned by the current user's own contact record -
+     * contact_id is only taken from posted data for Event managers, and then only
+     * a contact the organiser picker offers.
      *
      * @param   array  $data  The form data
      *
@@ -227,23 +237,34 @@ class EventformModel extends FormModel implements CurrentUserInterface {
 
         $table = $this->getTable();
 
+        // Event managers may give the event to another organiser - only a contact the
+        // picker offers; anyone else's posted contact_id is ignored
+        $eventsHelper = new EventsHelper;
+        $chosenContact = 0;
+        if ($eventsHelper->canChooseOrganiser()) {
+            $chosenContact = (int) ($data['contact_id'] ?? 0);
+            if ($chosenContact > 0 && !$eventsHelper->isOrganiserContact($chosenContact)) {
+                Factory::getApplication()->enqueueMessage('Please choose an organiser from the list', 'error');
+                return false;
+            }
+        }
+
         if ($id) {
             $table->load($id);
 
-            $canEdit = $user->authorise('core.edit', 'com_ra_events')
-                    || ($ownContact > 0 && $ownContact == $table->contact_id);
-
-            if (!$canEdit) {
+            if (!$eventsHelper->canEditEvent($table)) {
                 throw new \Exception(Text::_('JERROR_ALERTNOAUTHOR'), 403);
             }
 
             // Never let a posted contact_id/state/event_type_id hijack ownership,
             // bypass moderation, or change the type after step 1 has set it.
-            $data['contact_id'] = $table->contact_id;
+            $data['contact_id'] = ($chosenContact > 0) ? $chosenContact : $table->contact_id;
             $data['state'] = $table->state;
             $data['event_type_id'] = $table->event_type_id;
         } else {
-            if ($ownContact == 0) {
+            if ($chosenContact > 0) {
+                $ownContact = $chosenContact;
+            } elseif ($ownContact == 0) {
                 throw new \Exception('You are not registered as a Contact, so cannot create an Event. Please contact the site administrator.', 403);
             }
 
