@@ -106,6 +106,35 @@ class EventController extends BaseController {
     }
 
     /**
+     * Publish button on an event awaiting review (POST with token), for users with
+     * the "Publish events" permission
+     */
+    public function publishEvent() {
+        $this->checkToken('post');
+        $eventsHelper = new \Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
+        if (!$eventsHelper->canPublishDirectly()) {
+            throw new \Exception(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+        }
+        $id = $this->input->post->getInt('id', 0);
+        $menu_id = $this->input->post->getInt('Itemid', 0);
+        $table = $this->getModel('Event', 'Site')->getTable();
+        if (!$table->load($id) || empty($table->id)) {
+            throw new \Exception('Event not found', 404);
+        }
+        if ((int) $table->state === 0) {
+            $table->state = 1;
+            if ($table->store()) {
+                $this->app->enqueueMessage('Event published', 'success');
+            } else {
+                $this->app->enqueueMessage('Could not publish the event: ' . $table->getError(), 'error');
+            }
+        } else {
+            $this->app->enqueueMessage('This event is not awaiting review', 'notice');
+        }
+        $this->setRedirect(Route::_('index.php?option=com_ra_events&view=event&id=' . $id . '&Itemid=' . $menu_id, false));
+    }
+
+    /**
      * Method to save data
      *
      * @return    void

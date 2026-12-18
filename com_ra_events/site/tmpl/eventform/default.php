@@ -10,6 +10,7 @@
  *              the site theme doesn't reliably run Joomla's core "showon" JS
  * 26/08/26 RH grouped fields into uitab tabs, mirroring the admin edit form
  * 18/12/26 RH Organiser picker first on Common fields for Event managers; hidden for everyone else
+ * 18/12/26 RH no "reviewed by an administrator" note for users who publish without review
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -38,7 +39,10 @@ if ($isCommittee) {
 
 echo '<h2>' . ($isNew ? 'Create Event' : 'Edit Event') . '</h2>';
 
-if ($isNew) {
+$publishDirectly = (new \Ramblers\Component\Ra_events\Site\Helpers\EventsHelper)->canPublishDirectly();
+if ($isNew && $publishDirectly) {
+    echo '<p>Your new event will be published on the site as soon as you save it.</p>';
+} elseif ($isNew) {
     echo '<p>Your new event will be visible on the site once it has been reviewed by an administrator.</p>';
 }
 ?>

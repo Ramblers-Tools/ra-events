@@ -5,6 +5,8 @@
  * @package    com_ra_events
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 25/08/26 RH created - front-end event create/edit for organisers
+ * 18/12/26 RH "Event created and published" when the event was published straight away; otherwise
+ *             the users who publish events are emailed that it is waiting
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -189,7 +191,13 @@ class EventformController extends FormController {
         $this->app->setUserState('com_ra_events.edit.event.type_id', null);
 
         if (empty($data['id'])) {
-            $this->app->enqueueMessage('Event created - it will be visible once reviewed by an administrator', 'success');
+            $toolsHelper = new \Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
+            if ((int) $toolsHelper->getValue('SELECT state FROM #__ra_events WHERE id=' . (int) $return) === 1) {
+                $this->app->enqueueMessage('Event created and published', 'success');
+            } else {
+                $this->app->enqueueMessage('Event created - it will be visible once reviewed by an administrator', 'success');
+                (new \Ramblers\Component\Ra_events\Site\Helpers\EventsHelper)->notifyReviewers((int) $return);
+            }
         } else {
             $this->app->enqueueMessage('Event updated successfully', 'success');
         }

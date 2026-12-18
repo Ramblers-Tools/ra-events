@@ -19,6 +19,8 @@
  * 29/11/26 CB dumpShared: Super Users only
  * 18/12/26 RH canChooseOrganiser() and canEditEvent(): Event managers choose the organiser of a
  *             front-end event, and edit the events they created for someone else
+ * 18/12/26 RH canPublishDirectly(): "Publish events" permission; reviewers edit events awaiting review;
+ *             notifyReviewers() emails them when an event is submitted
  */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -431,6 +433,15 @@ class EventsHelper {
     }
 
     /**
+     * "Publish events" permission (Super Users always): the user's own new front-end
+     * events are published straight away, and they review (see, edit, publish) events
+     * that others have submitted.
+     */
+    public function canPublishDirectly() {
+        return Factory::getApplication()->getIdentity()->authorise('ra_events.event.publish', 'com_ra_events');
+    }
+
+    /**
      * May the current user edit this event on the front end? Anyone with core.edit,
      * the event's own organiser, or an Event manager who created it for someone else.
      *
@@ -448,7 +459,66 @@ class EventsHelper {
         if ($ownContact > 0 && $ownContact == (int) $event->contact_id) {
             return true;
         }
+        if ((int) $event->state === 0 && $this->canPublishDirectly()) {
+            // Reviewers may tidy up a submitted event before publishing it
+            return true;
+        }
         return $this->canChooseOrganiser() && (int) $event->created_by === (int) $user->id;
+    }
+
+    /**
+     * Email everyone with the "Publish events" permission that an event is waiting to be
+     * reviewed. Super Users are left out (they are allowed everything, so would get every
+     * one); the person who submitted it is left out too.
+     */
+    public function notifyReviewers($event_id) {
+        $db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+        $groups = $db->setQuery('SELECT id FROM #__usergroups')->loadColumn();
+        $user_ids = [];
+        foreach ($groups as $group_id) {
+            if (\Joomla\CMS\Access\Access::checkGroup((int) $group_id, 'ra_events.event.publish', 'com_ra_events')
+                    && !\Joomla\CMS\Access\Access::checkGroup((int) $group_id, 'core.admin')) {
+                $user_ids = array_merge($user_ids, \Joomla\CMS\Access\Access::getUsersByGroup((int) $group_id));
+            }
+        }
+        $user_ids = array_diff(array_unique(array_map('intval', $user_ids)), [(int) Factory::getApplication()->getIdentity()->id]);
+        if (empty($user_ids)) {
+            return 0;
+        }
+
+        $sql = 'SELECT e.title, e.event_date, e.event_time, e.location, c.name AS organiser ';
+        $sql .= 'FROM #__ra_events AS e LEFT JOIN #__contact_details AS c ON c.id = e.contact_id ';
+        $sql .= 'WHERE e.id=' . (int) $event_id;
+        $event = $this->toolsHelper->getItem($sql);
+        if (is_null($event)) {
+            return 0;
+        }
+        $e = static function ($value) {
+            return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+        };
+        $link = \Joomla\CMS\Router\Route::link('site', 'index.php?option=com_ra_events&view=event&id=' . (int) $event_id,
+                false, \Joomla\CMS\Router\Route::TLS_IGNORE, true);
+        $subject = 'Event waiting to be published: ' . $event->title;
+        $body = '<p>A new event has been submitted and is waiting to be published.</p>';
+        $body .= 'Title <b>' . $e($event->title) . '</b><br>';
+        $body .= 'Date <b>' . $e(date('D j M Y', strtotime($event->event_date))) . '</b>';
+        $body .= ($event->event_time != '') ? ' at <b>' . $e($event->event_time) . '</b><br>' : '<br>';
+        if ($event->location != '') {
+            $body .= 'Location <b>' . $e($event->location) . '</b><br>';
+        }
+        $body .= 'Organiser <b>' . $e($event->organiser) . '</b><br>';
+        $body .= 'Submitted by <b>' . $e(Factory::getApplication()->getIdentity()->name) . '</b><br>';
+        $body .= '<p><a href="' . $e($link) . '">Open the event</a> (log in first), check it, ';
+        $body .= 'then use the Publish button to put it on the site.</p>';
+
+        $sql = 'SELECT email FROM #__users WHERE block=0 AND id IN (' . implode(',', $user_ids) . ')';
+        $sent = 0;
+        foreach ($db->setQuery($sql)->loadColumn() as $email) {
+            if ($this->toolsHelper->sendEmail($email, $email, $subject, $body)) {
+                $sent++;
+            }
+        }
+        return $sent;
     }
 
     /**

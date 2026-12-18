@@ -7,6 +7,7 @@
  * 25/08/26 RH created - front-end event create/edit for organisers
  * 18/12/26 RH Event managers ("Create events for another organiser" permission) choose the
  *             organiser with the RA Tools contact picker, and may edit events they created for someone else
+ * 18/12/26 RH "Publish events without review" permission: new events are published straight away
  */
 
 namespace Ramblers\Component\Ra_events\Site\Model;
@@ -219,7 +220,8 @@ class EventformModel extends FormModel implements CurrentUserInterface {
     /**
      * Method to save the form data.
      *
-     * New events are always created unpublished (state=0) pending admin review,
+     * New events are created unpublished (state=0) pending admin review - published
+     * straight away for users with the "Publish events without review" permission -
      * always bookable, and are owned by the current user's own contact record -
      * contact_id is only taken from posted data for Event managers, and then only
      * a contact the organiser picker offers.
@@ -274,7 +276,8 @@ class EventformModel extends FormModel implements CurrentUserInterface {
             }
 
             $data['contact_id'] = $ownContact;
-            $data['state'] = 0;
+            // Unpublished until an administrator reviews it, unless this user may publish directly
+            $data['state'] = $eventsHelper->canPublishDirectly() ? 1 : 0;
             $data['event_type_id'] = $type_id;
         }
 
