@@ -388,13 +388,20 @@ class Com_Ra_eventsInstallerScript {
             echo 'com_ra_events already present, version=' . $this->getVersion();
             echo ', DB version=' . $this->getDbVersion() . '<br>';
         }
-        $this->version_required = '2.21.0';
+        $this->version_required = '2.23.2';
         if (version_compare($this->current_version, $this->version_required, 'ge')) {
             echo 'Current version is ' . $this->current_version . ', no additional processing required</p>';
             return true;
         } else {
             echo '<p>Version is currently ' . $this->current_version . ', ';
             echo 'Requires version >= ' . $this->version_required . '</p>';
+        }
+        if (version_compare($this->current_version, '2.23.1', 'le')) {
+            // TEXT holds only 64 KB: AGM committee reports pasted from Word went over it
+            // ("Data too long for column 'reports'"). MEDIUMTEXT holds 16 MB
+            $this->checkColumn('ra_events', 'details', 'U', 'MEDIUMTEXT NULL DEFAULT NULL; ');
+            $this->checkColumn('ra_events', 'reports', 'U', 'MEDIUMTEXT NULL DEFAULT NULL; ');
+            $this->checkColumn('ra_events', 'minutes', 'U', 'MEDIUMTEXT NULL DEFAULT NULL; ');
         }
         if (version_compare($this->current_version, '2.20.9', 'le')) {
             // Optional card payment, taken by RA Treasurer through Stripe. RA Treasurer adds
