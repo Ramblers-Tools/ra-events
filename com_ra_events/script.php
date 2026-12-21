@@ -19,6 +19,18 @@
  *          database changes and deleted files reported one line each, failures as warnings;
  *          no upgrade steps if the installed version can't be read; JFactory replaced;
  *          unused helpers (buildButton, createTables, getVersions...) removed
+ * 21/12/26 Claude database changes through com_ra_tools SchemaHelper / ToolsHelper, not private copies
+ *
+ * Recommendations, for when com_ra_tools catches up:
+ * - SchemaHelper::checkColumn() and checkTable() echo the SQL and "Success" / "Seeking ... count" (checkTable
+ *   on every call). Make them quiet, as pkg_ra_tools is: one enqueued "Database: table.column added /
+ *   changed / removed" line when something changes, a warning on failure. These steps only run on
+ *   updates from before 2.21.0, so until then the noise is seen only when an upgrade step actually runs.
+ * - ToolsHelper::executeCommand() returns false rather than throwing, so a failed ALTER or CREATE here
+ *   passes silently. A variant that reports the error (or returns it) would let these steps warn.
+ * - Add deleteFile() and deleteFolder() to ToolsHelper (reporting only what was deleted, a warning if
+ *   that fails), then remove the private copies below.
+ * - Then raise pkg_ra_events $minimumToolsVersion to that com_ra_tools release.
  */
 
 \defined('_JEXEC') or die;
@@ -28,11 +40,15 @@ use Joomla\Database\DatabaseInterface;
 use Joomla\Database\ParameterType;
 use Joomla\Filesystem\File;
 use Joomla\Filesystem\Folder;
+use Ramblers\Component\Ra_tools\Site\Helpers\SchemaHelper;
+use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 class Com_Ra_eventsInstallerScript {
 
     private $current_version;
     private $version_required;
+    private $schemaHelper;
+    private $toolsHelper;
 
     private function getDatabase(): DatabaseInterface {
         return Factory::getContainer()->get(DatabaseInterface::class);
@@ -40,65 +56,6 @@ class Com_Ra_eventsInstallerScript {
 
     private function message(string $message, string $type = 'message'): void {
         Factory::getApplication()->enqueueMessage($message, $type);
-    }
-
-    /**
-     * $mode A: add the column, U: change it (keeping its name), D: drop it. Only a change made is
-     * reported; a failure is a warning, so later steps still run.
-     */
-    function checkColumn($table, $column, $mode, $details = '') {
-        $mode = strtoupper($mode);
-        $db = $this->getDatabase();
-        $exists = array_key_exists($column, $db->getTableColumns('#__' . $table, false));
-        if (($mode == 'A' && $exists) || ($mode == 'D' && !$exists)) {
-            return true;
-        }
-        if ($mode == 'U' && !$exists) {
-            $this->message('Database: ' . $table . '.' . $column . ' not found, so not changed', 'warning');
-            return false;
-        }
-
-        $sql = 'ALTER TABLE ' . $db->quoteName('#__' . $table) . ' ';
-        if ($mode == 'A') {
-            $sql .= 'ADD ' . $column . ' ' . $details;
-            $done = 'added';
-        } elseif ($mode == 'D') {
-            $sql .= 'DROP ' . $column;
-            $done = 'removed';
-        } else {
-            $sql .= 'CHANGE ' . $column . ' ' . $column . ' ' . $details;
-            $done = 'changed';
-        }
-        try {
-            $db->setQuery($sql)->execute();
-        } catch (\Throwable $exception) {
-            $this->message('Database: unable to alter ' . $table . '.' . $column . ': ' . $exception->getMessage(), 'warning');
-            return false;
-        }
-        $this->message('Database: ' . $table . '.' . $column . ' ' . $done);
-
-        return true;
-    }
-
-    /** Create a table if it doesn't exist; reported only if it is created */
-    function checkTable($table, $details, $details2 = '') {
-        $db = $this->getDatabase();
-        $name = strtolower($db->replacePrefix('#__' . $table));
-        if (in_array($name, array_map('strtolower', $db->getTableList()), true)) {
-            return true;
-        }
-        try {
-            $db->setQuery('CREATE TABLE ' . $db->quoteName('#__' . $table) . ' ' . $details)->execute();
-            if ($details2 != '') {
-                $db->setQuery('ALTER TABLE ' . $db->quoteName('#__' . $table) . ' ' . $details2)->execute();
-            }
-        } catch (\Throwable $exception) {
-            $this->message('Database: unable to create ' . $table . ': ' . $exception->getMessage(), 'warning');
-            return false;
-        }
-        $this->message('Database: ' . $table . ' created');
-
-        return true;
     }
 
     /** Delete an obsolete file; reported only if it was there */
@@ -127,10 +84,6 @@ class Com_Ra_eventsInstallerScript {
         } catch (\Throwable $exception) {
             $this->message('Unable to delete ' . $target . ': ' . $exception->getMessage(), 'warning');
         }
-    }
-
-    private function executeCommand($sql) {
-        return $this->getDatabase()->setQuery($sql)->execute();
     }
 
     /** The version in com_ra_events' manifest cache, or null if it isn't recorded */
@@ -199,26 +152,29 @@ class Com_Ra_eventsInstallerScript {
         if (version_compare($this->current_version, $this->version_required, 'ge')) {
             return true;
         }
+        // com_ra_tools is checked by the pkg_ra_events script
+        $this->toolsHelper = new ToolsHelper();
+        $this->schemaHelper = new SchemaHelper();
         if (version_compare($this->current_version, '2.20.9', 'le')) {
             // Optional card payment, taken by RA Treasurer through Stripe. RA Treasurer adds
             // these too (same definition); RA Events needs them for its event form
-            $this->checkColumn('ra_events', 'card_payment_enabled', 'A', 'TINYINT NOT NULL DEFAULT 0; ');
-            $this->checkColumn('ra_events', 'fee_per_place', 'A', 'DECIMAL(7,2) NULL DEFAULT NULL; ');
+            $this->schemaHelper->checkColumn('ra_events', 'card_payment_enabled', 'A', 'TINYINT NOT NULL DEFAULT 0; ');
+            $this->schemaHelper->checkColumn('ra_events', 'fee_per_place', 'A', 'DECIMAL(7,2) NULL DEFAULT NULL; ');
         }
         if (version_compare($this->current_version, '2.20.5', 'le')) {
             // Paid status reads amount_paid. RA Treasurer adds it too (same definition),
             // so this makes sure sites without RA Treasurer have it
-            $this->checkColumn('ra_bookings', 'amount_paid', 'A', 'DECIMAL(7,2) NULL DEFAULT NULL; ');
+            $this->schemaHelper->checkColumn('ra_bookings', 'amount_paid', 'A', 'DECIMAL(7,2) NULL DEFAULT NULL; ');
         }
         if (version_compare($this->current_version, '2.20.4', 'le')) {
             // Member's agreement to us keeping their ICE details until they remove them
-            $this->checkColumn('ra_ice_contacts', 'consent_date', 'A', 'DATETIME NULL DEFAULT NULL; ');
+            $this->schemaHelper->checkColumn('ra_ice_contacts', 'consent_date', 'A', 'DATETIME NULL DEFAULT NULL; ');
         }
         if (version_compare($this->current_version, '2.14.4', 'le')) {
             // No "AFTER <column>" here: these blocks run newest gate first, so a site
             // upgrading from before 2.12.0 reaches this one before max_guests exists and
             // the ALTER would fail, aborting the whole install. Column order is cosmetic.
-            $this->checkColumn('ra_events', 'requires_ice', 'A', 'INT DEFAULT "0"; ');
+            $this->schemaHelper->checkColumn('ra_events', 'requires_ice', 'A', 'INT DEFAULT "0"; ');
             $sql = 'CREATE TABLE IF NOT EXISTS #__ra_ice_contacts (';
             $sql .= '`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, ';
             $sql .= '`user_id` INT NOT NULL, ';
@@ -229,13 +185,13 @@ class Com_Ra_eventsInstallerScript {
             $sql .= '`modified` DATETIME NULL, ';
             $sql .= 'PRIMARY KEY (`id`), UNIQUE KEY idx_ice_user_id(user_id)';
             $sql .= ') DEFAULT COLLATE=utf8mb4_unicode_ci;';
-            $this->executeCommand($sql);
+            $this->toolsHelper->executeCommand($sql);
         }
         if (version_compare($this->current_version, '2.11.0', 'le')) {
             // waiting_list_enabled is added by the 2.7.2 block below, which runs after
             // this one - so no "AFTER" clause (see the note on requires_ice above).
-            $this->checkColumn('ra_events', 'multi_guest_enabled', 'A', 'INT DEFAULT "0"; ');
-            $this->checkColumn('ra_events', 'max_guests', 'A', 'INT DEFAULT "1" AFTER multi_guest_enabled; ');
+            $this->schemaHelper->checkColumn('ra_events', 'multi_guest_enabled', 'A', 'INT DEFAULT "0"; ');
+            $this->schemaHelper->checkColumn('ra_events', 'max_guests', 'A', 'INT DEFAULT "1" AFTER multi_guest_enabled; ');
             $sql = 'CREATE TABLE IF NOT EXISTS #__ra_booking_guests (';
             $sql .= '`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, ';
             $sql .= '`booking_id` INT NOT NULL, ';
@@ -243,40 +199,40 @@ class Com_Ra_eventsInstallerScript {
             $sql .= '`created` DATETIME NOT NULL, ';
             $sql .= 'PRIMARY KEY (`id`), INDEX idx_booking_id(booking_id)';
             $sql .= ') DEFAULT COLLATE=utf8mb4_unicode_ci;';
-            $this->executeCommand($sql);
+            $this->toolsHelper->executeCommand($sql);
         }
         if (version_compare($this->current_version, '2.10.6', 'le')) {
-            $this->checkColumn('ra_event_types', 'description', 'U', 'VARCHAR(100) NOT NULL; ');
+            $this->schemaHelper->checkColumn('ra_event_types', 'description', 'U', 'VARCHAR(100) NOT NULL; ');
         }
         if (version_compare($this->current_version, '2.7.2', 'le')) {
             // max_bookings is added by the 2.1.2 block below, which runs after this one
             // - so no "AFTER" clause (see the note on requires_ice above).
-            $this->checkColumn('ra_events', 'waiting_list_enabled', 'A', 'INT DEFAULT "0"; ');
+            $this->schemaHelper->checkColumn('ra_events', 'waiting_list_enabled', 'A', 'INT DEFAULT "0"; ');
             $sql = 'INSERT IGNORE INTO #__ra_event_states (seq,id,title) VALUES (4,-1,"Waitlisted")';
-            $this->executeCommand($sql);
+            $this->toolsHelper->executeCommand($sql);
         }
         if (version_compare($this->current_version, '2.6.0', 'le')) {
-            $this->checkColumn('ra_events', 'requires_payment', 'A', 'INT DEFAULT "0" AFTER bookable; ');
+            $this->schemaHelper->checkColumn('ra_events', 'requires_payment', 'A', 'INT DEFAULT "0" AFTER bookable; ');
         }
         if (version_compare($this->current_version, '2.5.1', 'le')) {
-            $this->checkColumn('ra_bookings', 'is_paid', 'A', 'TINYINT(1) NOT NULL DEFAULT "0" AFTER cancelled_by; ');
-            $this->checkColumn('ra_bookings', 'paid_date', 'A', 'DATETIME NULL AFTER is_paid; ');
-            $this->checkColumn('ra_bookings', 'paid_by', 'A', 'INT NOT NULL DEFAULT "0" AFTER paid_date; ');
+            $this->schemaHelper->checkColumn('ra_bookings', 'is_paid', 'A', 'TINYINT(1) NOT NULL DEFAULT "0" AFTER cancelled_by; ');
+            $this->schemaHelper->checkColumn('ra_bookings', 'paid_date', 'A', 'DATETIME NULL AFTER is_paid; ');
+            $this->schemaHelper->checkColumn('ra_bookings', 'paid_by', 'A', 'INT NOT NULL DEFAULT "0" AFTER paid_date; ');
         }
         if (version_compare($this->current_version, '2.5.0', 'le')) {
-            $this->checkColumn('ra_events', 'emails_outstanding', 'A', 'INT DEFAULT "0" AFTER attachment_description; ');
-            $this->checkColumn('ra_events', 'booking1_hint', 'U', 'VARCHAR(100) NULL; ');
-            $this->checkColumn('ra_events', 'booking2_hint', 'U', 'VARCHAR(100) NULL; ');
-            $this->checkColumn('ra_logfile', 'sub_system', 'U', 'VARCHAR(12) NULL; ');
+            $this->schemaHelper->checkColumn('ra_events', 'emails_outstanding', 'A', 'INT DEFAULT "0" AFTER attachment_description; ');
+            $this->schemaHelper->checkColumn('ra_events', 'booking1_hint', 'U', 'VARCHAR(100) NULL; ');
+            $this->schemaHelper->checkColumn('ra_events', 'booking2_hint', 'U', 'VARCHAR(100) NULL; ');
+            $this->schemaHelper->checkColumn('ra_logfile', 'sub_system', 'U', 'VARCHAR(12) NULL; ');
 //           $sql = 'DROP TABLE `#__ra_event_type ';
-//            $this->executeCommand($sql);
+//            $this->toolsHelper->executeCommand($sql);
         }
         if (version_compare($this->current_version, '2.4.4', 'le')) {
-            $this->checkColumn('ra_emails', 'ref', 'u', 'INT NULL DEFAULT "0";');
+            $this->schemaHelper->checkColumn('ra_emails', 'ref', 'U', 'INT NULL DEFAULT "0";');
         }
         if (version_compare($this->current_version, '2.4.0', 'le')) {
-            $this->checkColumn('ra_bookings', 'special_request', 'A', 'varchar(100) NULL AFTER partner ; ');
-            $this->checkColumn('ra_emails', 'ref', 'u', 'INT NULL DEFAULT "0";');
+            $this->schemaHelper->checkColumn('ra_bookings', 'special_request', 'A', 'varchar(100) NULL AFTER partner ; ');
+            $this->schemaHelper->checkColumn('ra_emails', 'ref', 'U', 'INT NULL DEFAULT "0";');
             /*
               INSERT INTO `j4_ra_event_states` (`id`, `seq`, `title`) VALUES ('-2', '3', 'Cancelled');
               INSERT INTO `j4_ra_event_states` (`id`, `seq`, `title`) VALUES ('0', '1', 'Provisional');
@@ -297,27 +253,27 @@ class Com_Ra_eventsInstallerScript {
             $this->deleteFile('components/administrator/com_ra_events/forms/training.xml');
         }
         if (version_compare($this->current_version, '2.5.0', 'le')) {
-            $this->checkColumn('ra_events', 'booking1', 'A', 'varchar(50) NULL AFTER booking_info ; ');
-            $this->checkColumn('ra_events', 'booking1_hint', 'A', 'varchar(50) NULL AFTER booking1 ; ');
-            $this->checkColumn('ra_events', 'booking2', 'A', 'varchar(50) NULL AFTER booking1_hint ; ');
-            $this->checkColumn('ra_events', 'booking2_hint', 'A', 'varchar(50) NULL AFTER booking2 ; ');
+            $this->schemaHelper->checkColumn('ra_events', 'booking1', 'A', 'varchar(50) NULL AFTER booking_info ; ');
+            $this->schemaHelper->checkColumn('ra_events', 'booking1_hint', 'A', 'varchar(50) NULL AFTER booking1 ; ');
+            $this->schemaHelper->checkColumn('ra_events', 'booking2', 'A', 'varchar(50) NULL AFTER booking1_hint ; ');
+            $this->schemaHelper->checkColumn('ra_events', 'booking2_hint', 'A', 'varchar(50) NULL AFTER booking2 ; ');
 
-            $this->checkColumn('ra_bookings', 'custom1', 'A', 'varchar(50) NOT NULL DEFAULT "?" AFTER partner ; ');
-            $this->checkColumn('ra_bookings', 'custom2', 'A', 'varchar(50) NOT NULL DEFAULT "?" AFTER custom1 ; ');
+            $this->schemaHelper->checkColumn('ra_bookings', 'custom1', 'A', 'varchar(50) NOT NULL DEFAULT "?" AFTER partner ; ');
+            $this->schemaHelper->checkColumn('ra_bookings', 'custom2', 'A', 'varchar(50) NOT NULL DEFAULT "?" AFTER custom1 ; ');
 
             $sql = 'UPDATE #__ra_bookings SET custom1 = "?" , custom2="?"';
-            $this->executeCommand($sql);
+            $this->toolsHelper->executeCommand($sql);
             $sql = 'UPDATE `#__ra_events` Set api_site_id = NULL where api_site_id = 0';
-            $this->executeCommand($sql);
+            $this->toolsHelper->executeCommand($sql);
         }
         // $sql = 'UPDATE `#__ra_events` Set api_site_id = NULL where api_site_id = 0';
         if (version_compare($this->current_version, '2.1.7', 'le')) {
-            $this->checkColumn('ra_emails', 'ref', 'U', 'INT DEFAULT "0"; ');
+            $this->schemaHelper->checkColumn('ra_emails', 'ref', 'U', 'INT DEFAULT "0"; ');
             $this->deleteFolder('/components/com_ra_events/scr/View/Myevents');
             $this->deleteFolder('/components/com_ra_events/tmpl/myevents');
         }
         if (version_compare($this->current_version, '2.1.6', 'le')) {
-            $this->checkColumn('ra_api_sites', 'sub_system', 'A', 'VARCHAR(10) NOT NULL AFTER id; ');
+            $this->schemaHelper->checkColumn('ra_api_sites', 'sub_system', 'A', 'VARCHAR(10) NOT NULL AFTER id; ');
 
             $this->deleteFile('/components/com_ra_events/src/tmpl/bookingform/default.xml');
             $this->deleteFolder('/components/com_ra_events/tmpl/bookings');
@@ -335,12 +291,12 @@ class Com_Ra_eventsInstallerScript {
             // ALTER TABLE `dev_ra_events` ADD INDEX `idx_api_site_id` (`api_site_id`);
         }
         if (version_compare($this->current_version, '2.1.2', 'le')) {
-            $this->checkColumn('ra_events', 'max_bookings', 'A', 'INT DEFAULT "20" AFTER bookable; ');
-            $this->checkColumn('ra_events', 'api_site_id', 'A', 'INT NULL AFTER booking_info; ');
-            $this->checkColumn('ra_events', 'original_id', 'A', 'INT NULL AFTER api_site_id; ');
-            $this->checkColumn('ra_events', 'num_bookings', 'A', 'INT DEFAULT "0" AFTER original_id; ');
+            $this->schemaHelper->checkColumn('ra_events', 'max_bookings', 'A', 'INT DEFAULT "20" AFTER bookable; ');
+            $this->schemaHelper->checkColumn('ra_events', 'api_site_id', 'A', 'INT NULL AFTER booking_info; ');
+            $this->schemaHelper->checkColumn('ra_events', 'original_id', 'A', 'INT NULL AFTER api_site_id; ');
+            $this->schemaHelper->checkColumn('ra_events', 'num_bookings', 'A', 'INT DEFAULT "0" AFTER original_id; ');
 //      $this->checkIndex('ra_events', 'api_site_id');
-            $details = '`id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+            $details = '(`id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
                 `sub_system` VARCHAR(10) NOT NULL ,
                 `url` VARCHAR(100) NOT NULL ,
                 `token` VARCHAR(255) NOT NULL ,
@@ -355,11 +311,11 @@ class Com_Ra_eventsInstallerScript {
                 `modified_by` INT(11) NULL  DEFAULT 0,
                 PRIMARY KEY (`id`)
                 ) DEFAULT COLLATE=utf8mb4_unicode_ci; ';
-            $this->checkTable('ra_api_sites', $details);
+            $this->schemaHelper->checkTable('ra_api_sites', $details);
         }
 //        if (version_compare($this->current_version, '4.5.0', 'le')) {
-//            $this->checkColumn('ra_events', 'booking1_hint', 'U', 'VARCHAR(100); ');
-//            $this->checkColumn('ra_events', 'booking2_hint', 'U', 'VARCHAR(100); ');
+//            $this->schemaHelper->checkColumn('ra_events', 'booking1_hint', 'U', 'VARCHAR(100); ');
+//            $this->schemaHelper->checkColumn('ra_events', 'booking2_hint', 'U', 'VARCHAR(100); ');
 //        }
         return true;
     }
