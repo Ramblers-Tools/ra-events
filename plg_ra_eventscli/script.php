@@ -9,15 +9,21 @@
  * Ensures this plugin is enabled after install/update, so its console
  * commands (e.g. ra_events:sendemails) are available without a manual
  * step in the Plugin Manager.
+ *
+ * 21/12/26 Claude database from the container (Factory::getDbo is removed in Joomla 6)
  */
 defined('_JEXEC') or die;
 
 use Joomla\CMS\Factory;
+use Joomla\Database\DatabaseInterface;
 
 class Plgconsolera_eventscliInstallerScript {
 
     public function postflight($type, $parent) {
-        $db = Factory::getDbo();
+        if ($type === 'uninstall') {
+            return true;
+        }
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
         $query = $db->getQuery(true);
         $query->update($db->quoteName('#__extensions'))
                 ->set($db->quoteName('enabled') . ' = 1')

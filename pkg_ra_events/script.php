@@ -7,6 +7,9 @@
  *             Uses com_ra_tools ToolsHelper once com_ra_tools is known to be present
  *             Creates usergroup com_ra_events (child of Public, included in access level Special)
  * 11/12/26 CB requires com_ra_tools 4.5.3 (user picker for all groups, used by the booking forms)
+ * 21/12/26 Claude fewer messages, as in pkg_ra_tools: one line per extension in the package (installed,
+ *          updated from/to, or unchanged); progress messages removed, warnings and actions taken kept;
+ *          Dashboard and Configure links go to the administrator
  */
 \defined('_JEXEC') or die;
 
@@ -15,7 +18,9 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Log\Log;
 use Joomla\CMS\Table\Usergroup;
+use Joomla\CMS\Uri\Uri;
 use Joomla\Database\DatabaseInterface;
+use Joomla\Database\ParameterType;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 class Pkg_Ra_eventsInstallerScript {
@@ -24,19 +29,25 @@ class Pkg_Ra_eventsInstallerScript {
     private $minimumPHPVersion = JOOMLA_MINIMUM_PHP;
     // TokenHelper (encrypted email tokens) and PersonHelper are required
     private $minimumToolsVersion = '4.5.3';
-    private $toolsHelper;
+    /** @var array  name => version of the package and each extension in it, read in preflight */
+    private $versionsBefore = [];
 
     // Users in this group are given access to RA Events (see com_ra_tools Access permissions)
     private const USERGROUP = 'com_ra_events';
+
+    private function getDatabase(): DatabaseInterface {
+        return Factory::getContainer()->get(DatabaseInterface::class);
+    }
 
     /*
      * Creates the usergroup for RA Events, if not already present, as a child of Public,
      * and makes sure it is included in the access level Special (as checked by com_ra_tools System).
      * An existing group is never moved or renamed. Problems are reported but never stop the install.
+     * Reports only what it changes.
      */
     private function ensureUsergroup(): void {
         try {
-            $db = Factory::getContainer()->get(DatabaseInterface::class);
+            $db = $this->getDatabase();
             $title = self::USERGROUP;
             $query = $db->getQuery(true)
                     ->select($db->quoteName('id'))
@@ -44,9 +55,7 @@ class Pkg_Ra_eventsInstallerScript {
                     ->where($db->quoteName('title') . ' = ' . $db->quote($title));
             $groupId = (int) $db->setQuery($query)->loadResult();
 
-            if ($groupId > 0) {
-                $this->message('Usergroup ' . $title . ' already present (id=' . $groupId . ')');
-            } else {
+            if ($groupId < 1) {
                 // Public is the root usergroup
                 $query = $db->getQuery(true)
                         ->select($db->quoteName('id'))
@@ -102,73 +111,118 @@ class Pkg_Ra_eventsInstallerScript {
         return false;
     }
 
-    /*
-     * Returns the com_ra_tools ToolsHelper, or null if com_ra_tools is not available
-     * (it cannot be used before preflight has checked for it, nor if it has been uninstalled)
-     */
-    private function tools(): ?ToolsHelper {
-        if ($this->toolsHelper === null && class_exists(ToolsHelper::class)) {
-            $this->toolsHelper = new ToolsHelper;
+    /** A button built by ToolsHelper, or a plain link if it can't be loaded */
+    private function button(string $url, string $text, string $colour = ''): string {
+        try {
+            if (class_exists(ToolsHelper::class)) {
+                return (new ToolsHelper())->buildButton($url, $text, 0, $colour);
+            }
+        } catch (\Throwable $e) {
+            // fall through to a plain link
         }
 
-        return $this->toolsHelper;
+        return '<a href="' . htmlspecialchars(Uri::root(true) . '/' . $url, ENT_QUOTES, 'UTF-8') . '">'
+                . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</a>';
     }
 
-    /*
-     * Returns an object with component and db_version, or null if the component is not installed
+    /**
+     * The package and each extension it installs, with the version Joomla has recorded for it
+     * (null if it isn't installed). Names as in the package manifest: com_ra_events, mod_ra_events,
+     * plg_ra_events, plg_ra_eventscli.
+     *
+     * @return  array  name => version|null, the package first
      */
-    private function versions(string $component) {
-        $tools = $this->tools();
-        if ($tools === null || !ComponentHelper::isEnabled($component)) {
+    private function packageVersions($parent): array {
+        $versions = ['pkg_ra_events' => $this->extensionVersion('package', '', 'pkg_ra_events')];
+        $manifest = method_exists($parent, 'getManifest') ? $parent->getManifest() : null;
+        if (!$manifest instanceof \SimpleXMLElement || !isset($manifest->files->file)) {
+            return $versions;
+        }
+        foreach ($manifest->files->file as $file) {
+            $type = (string) $file['type'];
+            $id = (string) $file['id'];
+            $folder = (string) $file['group'];
+            $element = $id;
+            if ($type === 'plugin') {
+                // plg_ra_events (webservices) and plg_ra_eventscli (console) are elements ra_events and ra_eventscli
+                $element = preg_replace('/^plg_(' . preg_quote($folder, '/') . '_)?/', '', $id);
+            }
+            $versions[$id] = $this->extensionVersion($type, $folder, $element);
+        }
+
+        return $versions;
+    }
+
+    /** The version in an extension's manifest cache, or null if it isn't installed */
+    private function extensionVersion(string $type, string $folder, string $element): ?string {
+        $db = $this->getDatabase();
+        $query = $db->getQuery(true)
+                ->select($db->quoteName('manifest_cache'))
+                ->from($db->quoteName('#__extensions'))
+                ->where($db->quoteName('type') . ' = :type')
+                ->where($db->quoteName('element') . ' = :element')
+                ->bind(':type', $type, ParameterType::STRING)
+                ->bind(':element', $element, ParameterType::STRING);
+        if ($type === 'plugin') {
+            $query->where($db->quoteName('folder') . ' = :folder')->bind(':folder', $folder, ParameterType::STRING);
+        }
+        $cache = $db->setQuery($query)->loadResult();
+        if ($cache === null) {
             return null;
         }
-        $versions = $tools->getVersions($component);
+        $data = json_decode((string) $cache);
 
-        return ($versions === false) ? null : $versions;
+        return is_object($data) && isset($data->version) ? (string) $data->version : '';
+    }
+
+    /** One message for each extension: installed at, updated from/to, or unchanged at */
+    private function reportVersions($parent): void {
+        foreach ($this->packageVersions($parent) as $name => $after) {
+            $before = $this->versionsBefore[$name] ?? null;
+            if ($after === null) {
+                $this->message($name . ' is not installed', 'warning');
+            } elseif ($before === null) {
+                $this->message($name . ' installed at ' . $after);
+            } elseif ($before === $after) {
+                $this->message($name . ' unchanged at ' . $after);
+            } else {
+                $this->message($name . ' updated from ' . $before . ' to ' . $after);
+            }
+        }
     }
 
     public function install($parent): bool {
-        $this->message('Installing RA Events (pkg_ra_events)');
-
         return true;
     }
 
     public function uninstall($parent): bool {
-        $versions = $this->versions('com_ra_events');
-        $this->message('Uninstalling RA Events package (pkg_ra_events)'
-                . ($versions ? '; component com_ra_events version ' . $versions->component
-                        . ', component database version ' . ($versions->db_version ?: 'not recorded') : ''));
+        $version = $this->extensionVersion('component', '', 'com_ra_events');
+        $this->message('RA Events uninstalled (com_ra_events ' . ($version ?: 'version not recorded') . ')');
 
         return true;
     }
 
     public function update($parent): bool {
-        $this->message('Updating RA Events (pkg_ra_events)');
-
         return true;
     }
 
     public function postflight($type, $parent) {
-        $this->message('Postflight RA Events (pkg_ra_events)');
-
         if ($type == 'uninstall') {
             return true;
         }
 
+        // One line per extension
+        $this->reportVersions($parent);
+
         $this->ensureUsergroup();
 
-        $versions = $this->versions('com_ra_events');
-        $this->message('com_ra_events is now at ' . ($versions ? $versions->component : 'a version not recorded'));
-
-        $tools = $this->tools();
         $this->message('<b>Useful links</b><br>'
-                . $tools->buildButton('index.php?option=com_ra_tools&view=dashboard', 'Dashboard', false, 'granite') . '<br>'
-                . $tools->buildButton('index.php?option=com_config&view=component&component=com_ra_events', 'Configure'));
+                . $this->button('administrator/index.php?option=com_ra_tools&view=dashboard', 'Dashboard', 'granite') . '<br>'
+                . $this->button('administrator/index.php?option=com_config&view=component&component=com_ra_events', 'Configure'));
         return true;
     }
 
     public function preflight($type, $parent): bool {
-        $this->message('Preflight RA Events (type=' . $type . ')');
         if ($type == 'uninstall') {
             return true;
         }
@@ -180,25 +234,17 @@ class Pkg_Ra_eventsInstallerScript {
         }
 
         // RA Tools must be present and enabled, at the required version, for both install and update
-        if (!ComponentHelper::isEnabled('com_ra_tools') || $this->tools() === null) {
+        if (!ComponentHelper::isEnabled('com_ra_tools') || !class_exists(ToolsHelper::class)) {
             return $this->fail('RA Events requires the enabled component com_ra_tools.');
         }
-        $tools = $this->versions('com_ra_tools');
-        if ($tools === null || version_compare($tools->component, $this->minimumToolsVersion, '<')) {
+        $toolsVersion = $this->extensionVersion('component', '', 'com_ra_tools');
+        if (!$toolsVersion || version_compare($toolsVersion, $this->minimumToolsVersion, '<')) {
             return $this->fail('RA Events requires com_ra_tools version ' . $this->minimumToolsVersion
-                    . ' or later; found ' . ($tools ? $tools->component : 'no readable version') . '.');
-        }
-        $this->message('Version ' . $this->minimumToolsVersion . ' of com_ra_tools required; version ' . $tools->component . ' found');
-
-        if ($type == 'install') {
-            return true;
+                    . ' or later; found ' . ($toolsVersion ?: 'no readable version') . '.');
         }
 
-        $versions = $this->versions('com_ra_events');
-        if ($versions) {
-            $this->message('com_ra_events already present, version ' . $versions->component
-                    . ', database version ' . ($versions->db_version ?: 'not recorded'));
-        }
+        // Versions before anything is installed, for the summary in postflight
+        $this->versionsBefore = $this->packageVersions($parent);
 
         return true;
     }
