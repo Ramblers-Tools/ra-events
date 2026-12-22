@@ -33,6 +33,7 @@
  * 11/12/26 CB selectUsers removed (superseded by New Booking); makeBooking comment updated
  * 17/12/26 RH New Booking button relabelled "Book someone else", as on the event page
  * 17/12/26 RH part payments: "Confirmed (Part paid)" on Show Bookings; paid places count only bookings paid in full
+ * 22/12/26 RH showSummary(): answers to the event's questions quoted in the SQL
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -47,6 +48,7 @@ use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
+use Joomla\Database\DatabaseInterface;
 use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
 use Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
 use Ramblers\Component\Ra_events\Site\Helpers\IceHelper;
@@ -790,18 +792,19 @@ class BookingController extends FormController {
         $table = new ToolsTable;
         $header = 'Value,All bookings,All places,Confirmed bookings, Confirmed places,Provisional bookings, Provisional places ';
         $table->add_header($header);
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
         foreach ($rows as $row) {
             $table->add_item($row->value);
 
             $table->add_item($row->count);
             $table->add_item($row->nr);
 
-            $sql_where = 'AND state=1 AND `custom' . $num . '` ="' . $row->value . '" ';
+            $sql_where = 'AND state=1 AND `custom' . $num . '` =' . $db->quote((string) $row->value) . ' ';
             $item = $this->toolsHelper->getItem($sql1 . $sql_where . $sql2);
             $table->add_item($item->count);
             $table->add_item($item->nr);
 
-            $sql_where = 'AND state=0 AND `custom' . $num . '` ="' . $row->value . '" ';
+            $sql_where = 'AND state=0 AND `custom' . $num . '` =' . $db->quote((string) $row->value) . ' ';
             $item = $this->toolsHelper->getItem($sql1 . $sql_where . $sql2);
             $table->add_item($item->count);
             $table->add_item($item->nr);

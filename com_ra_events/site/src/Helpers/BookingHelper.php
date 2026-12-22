@@ -40,6 +40,7 @@
  *             canViewBooking: the person booked, or anyone who may manage the event
  * 11/12/26 CB Select Users button removed (superseded by New Booking)
  * 11/12/26 CB Show emails button and unused showEmails removed (superseded by Show Reports)
+ * 22/12/26 RH validateEmail(): email address quoted in the SQL; refuse if the lookup fails
 */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -51,6 +52,7 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
+use Joomla\Database\DatabaseInterface;
 use Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\TokenHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
@@ -1666,8 +1668,12 @@ class BookingHelper {
         $helper = New ToolsHelper;
 
         $sql = 'SELECT name,  block, requireReset FROM #__users ';
-        $sql .= 'WHERE email="' . $email . '"';
+        $sql .= 'WHERE email=' . Factory::getContainer()->get(DatabaseInterface::class)->quote($email);
         $user = $helper->getItem($sql);
+        if ($user === false) {
+            $app->enqueueMessage('Unable to check the email address, please try again', 'error');
+            return false;
+        }
         if (!is_null($user)) {
             $message = '';
             if ($user->block == 1) {
