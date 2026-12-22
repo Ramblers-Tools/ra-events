@@ -19,6 +19,7 @@
 # 09/12/26 RH ra_ice_contacts.consent_date: when the member agreed to us keeping their details
 # 16/11/27 CB added expiry_date to ice_contacts
 # 17/12/26 RH card_payment_enabled/fee_per_place on ra_events (card payment through RA Treasurer)
+# 21/12/26 RH ra_events details/reports/minutes TEXT -> MEDIUMTEXT (AGM reports went over 64 KB)
 #-------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `#__ra_bookings` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -82,9 +83,9 @@ CREATE TABLE IF NOT EXISTS `#__ra_events` (
     `event_time` VARCHAR(5) NOT NULL DEFAULT "19:00",
     `event_type_id` INT  NOT NULL,
     `title` VARCHAR(255)  NULL DEFAULT "",
-    `details` text  DEFAULT NULL,
-    `reports` TEXT DEFAULT NULL,
-    `minutes` TEXT DEFAULT NULL,
+    `details` MEDIUMTEXT DEFAULT NULL,
+    `reports` MEDIUMTEXT DEFAULT NULL,
+    `minutes` MEDIUMTEXT DEFAULT NULL,
     `group_code` varchar(4) NOT NULL,
     `location` text NULL,
     `contact_id` int(11) DEFAULT "0",

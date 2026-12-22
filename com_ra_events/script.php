@@ -20,12 +20,13 @@
  *          no upgrade steps if the installed version can't be read; JFactory replaced;
  *          unused helpers (buildButton, createTables, getVersions...) removed
  * 21/12/26 Claude database changes through com_ra_tools SchemaHelper / ToolsHelper, not private copies
+ * 22/12/26 RH details, reports and minutes on ra_events to MEDIUMTEXT (version 2.23.3)
  *
  * Recommendations, for when com_ra_tools catches up:
  * - SchemaHelper::checkColumn() and checkTable() echo the SQL and "Success" / "Seeking ... count" (checkTable
  *   on every call). Make them quiet, as pkg_ra_tools is: one enqueued "Database: table.column added /
  *   changed / removed" line when something changes, a warning on failure. These steps only run on
- *   updates from before 2.21.0, so until then the noise is seen only when an upgrade step actually runs.
+ *   updates from before 2.21.0, and (details/reports/minutes) from before 2.23.3, so the noise is seen only when an upgrade step runs.
  * - ToolsHelper::executeCommand() returns false rather than throwing, so a failed ALTER or CREATE here
  *   passes silently. A variant that reports the error (or returns it) would let these steps warn.
  * - Add deleteFile() and deleteFolder() to ToolsHelper (reporting only what was deleted, a warning if
@@ -148,13 +149,20 @@ class Com_Ra_eventsInstallerScript {
             $this->message('The installed version of com_ra_events could not be read, so no database upgrade steps were run', 'warning');
             return true;
         }
-        $this->version_required = '2.21.0';
+        $this->version_required = '2.23.3';
         if (version_compare($this->current_version, $this->version_required, 'ge')) {
             return true;
         }
         // com_ra_tools is checked by the pkg_ra_events script
         $this->toolsHelper = new ToolsHelper();
         $this->schemaHelper = new SchemaHelper();
+        if (version_compare($this->current_version, '2.23.2', 'le')) {
+            // TEXT holds only 64 KB: AGM committee reports pasted from Word went over it
+            // ("Data too long for column 'reports'"). MEDIUMTEXT holds 16 MB
+            $this->schemaHelper->checkColumn('ra_events', 'details', 'U', 'MEDIUMTEXT NULL DEFAULT NULL; ');
+            $this->schemaHelper->checkColumn('ra_events', 'reports', 'U', 'MEDIUMTEXT NULL DEFAULT NULL; ');
+            $this->schemaHelper->checkColumn('ra_events', 'minutes', 'U', 'MEDIUMTEXT NULL DEFAULT NULL; ');
+        }
         if (version_compare($this->current_version, '2.20.9', 'le')) {
             // Optional card payment, taken by RA Treasurer through Stripe. RA Treasurer adds
             // these too (same definition); RA Events needs them for its event form
