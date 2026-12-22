@@ -70,6 +70,7 @@
     18/12/26 RH version 2.23.0 - new permission "Publish events" (give it to an Event manager group): their own new front-end events are published straight away; they see, edit and publish (Publish button on the event page) events others have submitted, and are emailed when one is submitted. Fix: the booking buttons on the event page were missing for organisers in 2.22.0
     19/12/26 RH version 2.23.1 - the component now shows as "RA Events" (not com_ra_events) in Global Configuration and elsewhere: its language files were in the wrong folder, so they never loaded
     22/12/26 RH version 2.23.3 - an event's Details, Reports and Minutes can now hold up to 16 MB (were limited to 64 KB): saving AGM committee reports failed with "Data too long for column 'reports'"
+    22/12/26 RH version 3.0.0 - first full release. Security: the front-end profile form and the summary of answers to an event's questions no longer put what people typed straight into a database query; the profile form now refuses an email address that is already in use
 -->
 <extension type="component" version="4.0" method="upgrade">
     <name>RA Events</name>
@@ -80,7 +81,7 @@
     <author>Charlie Bigley</author>
     <authorEmail>webmaster@bigley.me.uk</authorEmail>
     <authorUrl>https://docs.stokeandnewcastleramblers.org.uk</authorUrl>
-    <version>2.23.3</version>
+    <version>3.0.0</version>
     <description>Support for Events and Bookings</description>
     <namespace path="src">Ramblers\Component\Ra_events</namespace>   
     <scriptfile>script.php</scriptfile>	

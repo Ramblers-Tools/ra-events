@@ -9,6 +9,7 @@
  * 17/03/25 CB remove function to delete a profile
  * 24/03/25 CB return to main menu after cancelling a new user
  * 11/12/26 CB without a menu item, return to the list of events (the site list of profiles was removed)
+ * 22/12/26 RH save(): validate before looking up the email address; an address already in use is now refused
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -108,12 +109,6 @@ class ProfileformController extends FormController {
                 array($this->option . '.' . $this->context, $objData, $form)
         );
 
-// See if the specified email address is already in use
-        $helper = New BookingHelper;
-        if ($helper->validateEmail($data['id'], $data['email']) == false) {
-            $error = true;
-        }
-
         $data = (array) $objData;
 //        echo 'Controller<br>';
 //        var_dump($data);
@@ -122,6 +117,15 @@ class ProfileformController extends FormController {
 
 // Validate the posted data.
         $data = $model->validate($form, $data);
+
+// See if the specified email address is already in use (validated data only, never the raw post)
+        if ($data !== false) {
+            $data['id'] = (int) ($data['id'] ?? 0);
+            $helper = New BookingHelper;
+            if ($helper->validateEmail($data['id'], (string) ($data['email'] ?? '')) == false) {
+                $error = true;
+            }
+        }
 
 // Check for errors.
         if (($data === false) OR ($error == true)) {
