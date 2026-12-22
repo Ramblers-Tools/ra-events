@@ -6,6 +6,7 @@
  * @author     Charlie Bigley <charlie@bigley.me.uk>
  * @copyright  2025 Charlie Bigley
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
+ * 07/12/26 CB save: create / update users and profiles with com_ra_tools PersonHelper
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\Model;
@@ -22,6 +23,7 @@ use \Joomla\CMS\Helper\TagsHelper;
 use \Joomla\CMS\Filter\OutputFilter;
 use \Joomla\CMS\Event\Model;
 use Joomla\CMS\Event\AbstractEvent;
+use Ramblers\Component\Ra_tools\Site\Helpers\PersonHelper;
 
 /**
  * Profile model.
@@ -221,6 +223,95 @@ class ProfileModel extends AdminModel {
         // Clean cache
         $this->cleanCache();
 
+        return true;
+    }
+
+    /**
+     * Saves a profile. The id is that of the Joomla User record.
+     *
+     * For a new profile, the Joomla User is created (or, if a User already has this
+     * email address and name, that User is used) and the profile is completed,
+     * all with com_ra_tools PersonHelper.
+     * For an existing profile, the profile is updated, together with the User's
+     * name if it has been changed. The email address can only be changed in Users.
+     *
+     * @param   array  $data  The form data
+     *
+     * @return  boolean  True on success
+     */
+    public function save($data) {
+        $app = Factory::getApplication();
+        $user = $this->getCurrentUser();
+        $personHelper = new PersonHelper;
+
+        $id = !empty($data['id']) ? (int) $data['id'] : (int) $this->getState('profile.id');
+        if ($id > 0) {
+            $authorised = $user->authorise('core.edit', 'com_ra_events') || $user->authorise('core.edit.own', 'com_ra_events');
+        } else {
+            $authorised = $user->authorise('core.create', 'com_ra_events');
+        }
+        if ($authorised !== true) {
+            throw new \Exception(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+        }
+
+        $real_name = trim((string) ($data['real_name'] ?? ''));
+        $email = strtolower(trim((string) ($data['email'] ?? '')));
+        $profile = [
+            'home_group' => strtoupper(trim((string) ($data['home_group'] ?? ''))),
+            'preferred_name' => trim((string) ($data['preferred_name'] ?? '')),
+            'state' => (int) ($data['state'] ?? 1),
+        ];
+
+        try {
+            if ($id > 0) {
+                $existing = $personHelper->findUserById($id);
+                if (is_null($existing)) {
+                    $app->enqueueMessage('User ' . $id . ' not found', 'error');
+                    return false;
+                }
+                if ($email !== '' && strcasecmp($email, (string) $existing->email) !== 0) {
+                    $app->enqueueMessage('The email address has not been changed: it can only be changed in Users', 'warning');
+                }
+                if ($real_name !== '' && strcmp($real_name, (string) $existing->name) !== 0) {
+                    // saveUser finds the User by email, and updates the name
+                    $personHelper->saveUser($real_name, (string) $existing->email);
+                }
+                $personHelper->saveProfileData($id, $profile);
+                $this->setState('profile.id', $id);
+                return true;
+            }
+
+            if ($email === '') {
+                $app->enqueueMessage('An email address is required for a new profile', 'error');
+                return false;
+            }
+            $conflicts = $personHelper->findUserIdentityConflicts($email, $real_name);
+            $existingEmail = $conflicts['email'];
+            $existingName = $conflicts['name'];
+            if ($existingEmail && strcasecmp(trim((string) $existingEmail->name), $real_name) !== 0) {
+                $app->enqueueMessage($real_name . '/' . $email . ' is invalid: email is already in use with name '
+                        . $existingEmail->name, 'error');
+                return false;
+            }
+            if (!$existingEmail && $existingName) {
+                $app->enqueueMessage('Note: ' . $existingName->name . ' already exists with email '
+                        . $existingName->email, 'warning');
+            }
+
+            // New Users must set their own password before logging in
+            $user_id = $personHelper->saveUser($real_name, $email, 1, PersonHelper::USER_MODE_MANUAL);
+            $personHelper->saveProfileData($user_id, $profile);
+        } catch (\Throwable $exception) {
+            $app->enqueueMessage($exception->getMessage(), 'error');
+            return false;
+        }
+
+        $this->setState('profile.id', $user_id);
+        if ($existingEmail) {
+            $app->enqueueMessage('User ' . $real_name . ' was already registered: profile updated', 'info');
+        } else {
+            $app->enqueueMessage('Created user ' . $real_name . ' (preferred name ' . $profile['preferred_name'] . ')', 'info');
+        }
         return true;
     }
 

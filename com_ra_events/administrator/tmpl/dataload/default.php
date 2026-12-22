@@ -6,7 +6,7 @@
  * @copyright   Copyright (C) 2025. All rights reserved.
  * @license     GNU General Public License version 2 or later; see LICENSE.txt
  * @author      Charlie Bigley <webmaster@bigley.me.uk>
- *              Actual processing is carried out in site/helpers/UserHelper.php
+ *              Actual processing is carried out in DataloadController::processFile
  * 25/03/25 CB created from MailMan
  */
 use \Joomla\CMS\HTML\HTMLHelper;

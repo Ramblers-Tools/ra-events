@@ -7,6 +7,7 @@
     <field name="state" default="0" type="list" label="JSTATUS" description="JFIELD_PUBLISHED_DESC" class="inputbox" size="1">
       <option value="1">Confirmed</option>
       <option value="0">Provisional</option>
+      <option value="-1">Waitlisted</option>
       <option value="-2">Cancelled</option>
     </field>
     <field
@@ -28,22 +29,20 @@
            label="custom2" />    
     <field
         name="user_id"
-        type="sql"
+        type="rauser"
+        addfieldprefix="Ramblers\Component\Ra_tools\Site\Field"
+        all_groups="true"
         label="User"
-        sql_select="p.id, preferred_name"
-        sql_join="#__users AS u ON u.id = p.id" 
-        sql_from="`#__ra_profiles`AS p" 
-        sql_fwhere="u.block=0" 
-        sql_order="preferred_name" 
-        key_field="id" 
-        value_field="preferred_name"
         required="true"
-    />        
+    />
     <field name="num_places" default="1" type="radio" required="true" 
            label="Places" 
            description="Number of places">
       <option value="1">One place</option>
       <option value="2">Two Places</option>
+    </field>
+    <!-- num_places and partner are only shown for an older booking with a second person;
+         guests are entered on the edit layout and stored in #__ra_booking_guests -->
     <field name="partner" 
            maxlength="50" 
            filter="safehtml" 
@@ -51,7 +50,6 @@
            label="Other" 
            description="The name of the second person" 
            showon="num_places:2"/>
-    </field>
     <field name="created"
            type="readonly" 
            label="Date created" 

@@ -11,6 +11,8 @@
  * 11/09/25 CB Allow anyone to make a booking if they are logged in
  * 22/09/25 CB save $this-_event_id
  * 25/09/25 CB allow booking via email invitation
+ * 11/12/26 CB New Booking: the organiser chooses the person on the form (selectUser)
+ * 11/12/26 CB profiles callback removed with Select Users
  */
 
 namespace Ramblers\Component\Ra_events\Site\View\Bookingform;
@@ -47,6 +49,7 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
     protected $menu_id;
     protected $user_id;
     public $event_id;
+    public $selectUser = false;
 
     /**
      * Display the view
@@ -70,7 +73,10 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
             throw new \Exception("Can't find event number", 403);
         }
         $this->user_id = $app->getUserState('com_ra_events.bookingform.user_id', 0);
-        if ($this->user_id == 0) {
+        // New Booking by the organiser: no user yet, they are chosen on the form
+        $this->selectUser = ((int) $app->getUserState('com_ra_events.bookingform.id', 0) === 0)
+                && ((int) $app->getUserState('com_ra_events.bookingform.select_user', 0) === 1);
+        if ($this->user_id == 0 && !$this->selectUser) {
             throw new \Exception("User not given", 403);
         }
         $this->callback = $app->getUserState('com_ra_events.bookingform.callback', '');
@@ -95,7 +101,7 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
 //      Get details of the Event
         $sql = 'SELECT e.id, e.event_date, e.event_date_end, e.event_time, ';
         $sql .= 'e.title, e.location, c.name, ';
-        if (($this->item->id == 0) AND ($this->callback !== 'profiles')) {
+        if (($this->item->id == 0) AND !$this->selectUser) {
             // Find name of the User
             $this->title = 'Hi ';
             $name_lookup = $this->user_id;
@@ -110,7 +116,7 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
             $sql .= 'LEFT JOIN #__contact_details AS c ON c.id = e.contact_id ';
             $sql .= 'WHERE e.id=' . $this->event_id;
             $this->intro = '<h3>You are making a booking for the Event: ';
-            if ($this->callback == 'profiles') {
+            if ($this->selectUser) {
                 $this->canState = true;
             } else {
                 $this->canState = false;
@@ -170,12 +176,16 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
             $this->intro .= '<div style="color:red">';
             $this->intro .= $event->booking_info . '<br>';
             $this->intro .= '</div>';
-            $this->intro .= '<h4>Your details</h4>';
+            $this->intro .= $this->selectUser ? '<h4>Booking details</h4>' : '<h4>Your details</h4>';
         } else {
             $name_lookup = $event->user_id;
             //          $this->intro .= 'user_id=' . $event->user_id;
         }
-        $this->title .= $bookingHelper->lookupPreferredname($name_lookup);
+        if ($this->selectUser) {
+            $this->title = 'New booking';
+        } else {
+            $this->title .= $bookingHelper->lookupPreferredname($name_lookup);
+        }
         $this->_prepareDocument();
 
         parent::display($tpl);

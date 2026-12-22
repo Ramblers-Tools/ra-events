@@ -9,6 +9,7 @@
            description="JFIELD_PUBLISHED_DESC" class="inputbox" size="1">
       <option value="1">Confirmed</option>
       <option value="0">Provisional</option>
+      <option value="-1">Waitlisted</option>
       <option value="-2">Cancelled</option>
     </field>
     <field name="page_intro" 

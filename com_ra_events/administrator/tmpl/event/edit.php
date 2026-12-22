@@ -1,10 +1,5 @@
 <?php
 /**
- * @version    2.5.0
- * @component  com_ra_events
- * @author     Charlie Bigley <webmaster@bigley.me.uk>
- * @copyright  2023 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 02/12/24 change description to title, comment out display of this->header
  * 29/03/25 CB max_bookings
  * 09/06/25 CB remove hidden field state, show selection list
@@ -16,6 +11,7 @@
  * 22/09/25 CB add custom fields
  * 05/11/25 CB don't show link for bookings
  * 03/04/26 CB new tab to show Mailshots
+ * 16/11/26 CB removed bookingHelper->showBookingsAdmin (left edit without preserving changes)
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -27,6 +23,7 @@ use \Joomla\CMS\Router\Route;
 use \Joomla\CMS\Language\Text;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
+use Ramblers\Component\Ra_events\Site\Helpers\CardPaymentHelper;
 
 $toolsHelper = new ToolsHelper;
 $bookingHelper = new BookingHelper;
@@ -159,7 +156,16 @@ if ($api_site_id > 0) {
             echo '<div class="span10 form-horizontal">';
             echo '<fieldset class="adminform">';
             echo $this->form->renderField('bookable');
+            echo $this->form->renderField('requires_payment');
+            echo $this->form->renderField('fee_per_place');
+            if (CardPaymentHelper::siteEnabled()) {
+                echo $this->form->renderField('card_payment_enabled');
+            }
             echo $this->form->renderField('max_bookings');
+            echo $this->form->renderField('multi_guest_enabled');
+            echo $this->form->renderField('max_guests');
+            echo $this->form->renderField('requires_ice');
+            echo $this->form->renderField('waiting_list_enabled');
 
             if (is_null($this->item->api_site_id)) {
                 echo $this->form->renderField('notify_organiser');
@@ -172,8 +178,6 @@ if ($api_site_id > 0) {
                 echo '<h4>Booking information</h4>';
                 echo $this->form->getvalue('booking_info');
             }
-            //echo $bookingHelper->showBookings($this->item->bookable, $this->item->id, '', False);
-            echo $bookingHelper->showBookingsAdmin($this->item->bookable, $this->item->id);
             echo '</fieldset>';
             echo '</div>';
             echo '</div>';

@@ -1,11 +1,6 @@
 <?php
 
 /**
- * @version    2.3.5
- * @component  com_ra_events
- * @author     Charlie Bigley <webmaster@bigley.me.uk>
- * @copyright  2023 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 09/10/23 CB delete Action button
  * 30/12/23 CB getActions from ComponentHelper, not ToolsHelper
  * 02/02/24 CB new button for delete
@@ -16,6 +11,7 @@
  * 08/04/25 CB comment out Actions / Edit (did not work)
  * 25/08/25 CB Help
  * 23/10/25 CB reinstate delete
+ * 29/11/26 CB prepare for Joomla 6 by removing references to SidebarHelper
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\View\Events;
@@ -31,7 +27,6 @@ use \Joomla\CMS\Language\Text;
 use \Joomla\CMS\Toolbar\Toolbar;
 use \Joomla\CMS\Toolbar\ToolbarHelper;
 use \Joomla\CMS\Form\Form;
-use \Joomla\CMS\HTML\Helpers\Sidebar;
 use \Joomla\CMS\User\CurrentUserInterface;
 use \Joomla\Component\Content\Administrator\Extension\ContentComponent;
 use \Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
@@ -77,7 +72,6 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
 //        // Find the maximum number of characters to show from the description
 //        $this->max_chars = $this->params->get('events_max_chars', 500);
         $this->show_group = ComponentHelper::getParams('com_ra_events')['show_group'];
-//        $this->sidebar = Sidebar::render();
         parent::display($tpl);
     }
 
@@ -91,8 +85,6 @@ class HtmlView extends BaseHtmlView implements CurrentUserInterface {
     protected function addToolbar() {
 // Suppress menu side panel
         Factory::getApplication()->input->set('hidemainmenu', true);
-// Set sidebar action
-        Sidebar::setAction('index.php?option=com_ra_events&view=events');
         $state = $this->get('State');
         $this->canDo = ContentHelper::getActions('com_ra_events');
         ToolbarHelper::title('List of Events');

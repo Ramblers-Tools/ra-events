@@ -1,11 +1,6 @@
 <?php
 
 /**
- * @version    2.4.15
- * @component  com_ra_events
- * @author     Charlie Bigley <webmaster@bigley.me.uk>
- * @copyright  2023 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 21/03/25 CB display proper message on success
  * 30/06/25 CB extractBookings
  * 12/10/25 CB bookingReports
@@ -15,6 +10,10 @@
  * 25/02/26 CB showTerms (invoked from link in confirmation email)
  * 02/03/26 CB use preferred_name in reports, not name
  * 17/06/26 CB include booked date in the CSV output
+ * 09/11/26 CB Allow callback to booking reports
+ * 16/11/26 CB replaced bookingReports with booking_reports.showMenu, change extract to CSV
+ * 11/12/26 CB showEmails removed (superseded by Show Reports); showEmail returns to the reports' email list;
+ *             showEmail only for RA Events emails, to the event's organiser or an editor
  */
 
 namespace Ramblers\Component\Ra_events\Site\Controller;
@@ -24,12 +23,14 @@ namespace Ramblers\Component\Ra_events\Site\Controller;
 use \Joomla\CMS\Application\SiteApplication;
 use \Joomla\CMS\Factory;
 use \Joomla\CMS\HTML\HTMLHelper;
+use \Joomla\CMS\Helper\ContentHelper;
 use \Joomla\CMS\Language\Text;
 use \Joomla\CMS\MVC\Controller\BaseController;
 //use \Joomla\CMS\Object\CMSObject;
 use \Joomla\CMS\Router\Route;
 use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
 use Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
+use Ramblers\Component\Ra_events\Site\Helpers\IceHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsTable;
 
@@ -52,180 +53,6 @@ class EventController extends BaseController {
 // Import CSS
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
-    }
-
-    public function bookingReports() {
-        $event_id = $this->app->input->getInt('id', '0');
-        $sort = $this->app->input->getCmd('sort', 'name');
-        $mode = $this->app->input->getWord('mode', 'preview');
-        $menu_id = $this->app->input->getInt('Itemid', '0');
-
-        $sql = 'SELECT e.event_type_id, e.event_date, e.event_date_end, e.title, ';
-        $sql .= 't.description AS `event_type`, e.booking1, e.booking2 ';
-        $sql .= 'FROM #__ra_events AS e ';
-        $sql .= 'INNER JOIN #__ra_event_types AS t ON t.id = e.event_type_id ';
-        $sql .= 'WHERE e.id=' . $event_id;
-        $event = $this->toolsHelper->getItem($sql);
-
-//echo 'mode is ' . $mode . '<br>';
-        $self = 'index.php?option=com_ra_events';
-        $self .= '&Itemid=' . $menu_id;
-        $self .= '&task=event.bookingReports&id=' . $event_id;
-
-        $sql = 'SELECT b.*, ';
-        $sql .= 'g.name AS `group_name`, p.preferred_name, u.name, u.email ';
-        $sql .= 'FROM #__ra_bookings AS b ';
-        $sql .= 'INNER JOIN #__ra_profiles AS p ON p.id = b.user_id  ';
-        $sql .= 'INNER JOIN #__users AS u ON u.id = b.user_id  ';
-        $sql .= 'LEFT JOIN #__ra_groups AS g ON g.code = p.home_group  ';
-        $sql .= 'INNER JOIN #__ra_events AS e ON e.id = b.event_id  ';
-        $sql .= 'WHERE b.event_id=' . $event_id;
-        $sql .= ' AND b.state in (0,1)';
-        if ($sort == 'name') {
-            $sql .= ' ORDER BY p.preferred_name, g.name';
-        } elseif ($sort == 'booking1') {
-            $sql .= ' ORDER BY custom1, g.name, p.preferred_name';
-        } elseif ($sort == 'booking2') {
-            $sql .= ' ORDER BY custom2, g.name, p.preferred_name';
-        } else {
-            $sql .= ' ORDER BY g.name,p.preferred_name';
-        }
-//        echo $sql . '<br>';
-        $rows = $this->toolsHelper->getRows($sql);
-
-        // Build column headings based on sort order and presence of custom fields
-        $column_headings = '';
-        if ($sort == 'name') {
-            $column_headings = 'Name,Group';
-        } else {
-            $column_headings = 'Group,Name';
-        }
-        $column_headings .= ',Booked,, Email, Extra';
-        if ($event->booking1 !== '') {
-            $column_headings .= ', ' . $event->booking1;
-        }
-        if ($event->booking2 !== '') {
-            $column_headings .= ', ' . $event->booking2;
-        }
-
-        // If CSV download requested, output headers and exit
-        if ($mode === 'csv') {
-            // Generate CSV data
-            $csvData = $column_headings . ",Special requests\n";
-            foreach ($rows as $row) {
-                if ($sort == 'name') {
-                    $csvData .= $row->preferred_name . ', ';
-                    $csvData .= $row->group_name . ', ';
-                } else {
-                    $csvData .= $row->group_name . ', ';
-                    $csvData .= $row->preferred_name . ', ';
-                }
-                $csvData .= $row->created . ', ';
-                $csvData .= $row->email . ', ';
-                $csvData .= $row->partner;
-                if ($event->booking1 !== '') {
-                    $csvData .= ', ' . $row->custom1;
-                }
-                if ($event->booking2 !== '') {
-                    $csvData .= ', ' . $row->custom2;
-                }
-                $csvData .= ', ';
-                if (str_contains($row->special_request, ',')) {
-                    $csvData .= '"' . $row->special_request . '"';
-                } else {
-                    $csvData .= $row->special_request;
-                }
-                $csvData .= "\n";
-            }
-
-            header('Content-Type: text/csv; charset=utf-8');
-            header('Content-Disposition: attachment; filename="bookings_' . date('Y-m-d') . '.csv"');
-            echo $csvData;
-            exit;
-        }
-        echo '<h2>Booking Reports</h2>';
-// echo '2 mode is ' . $mode . '<br>';
-        // Display HTML view (preview or alpha mode)
-        echo $this->toolsHelper->showPrint($target);
-        $label = 'Download as CSV';
-        $target = $self . '&sort=' . $sort . '&mode=csv';
-        echo $this->toolsHelper->buildButton($target, $label, false, 'darkgreen');
-
-        if ($mode !== 'alpha') {
-            if ($sort == 'name') {
-                $label = 'Sort by Group';
-                $target = $self . '&mode=' . $mode . '&sort=group';
-                echo $this->toolsHelper->buildButton($target, $label, false, 'darkgreen');
-            } else {
-                $label = 'Sort by Name';
-                $target = $self . '&mode=' . $mode . '&sort=name';
-                echo $this->toolsHelper->buildButton($target, $label, false, 'darkgreen');
-            }
-            if (($event->booking1 !== '') AND ($sort !== 'booking1')) {
-                $label = 'Sort by ' . $event->booking1;
-                $target = $self . '&mode=' . $mode . '&sort=booking1';
-                echo $this->toolsHelper->buildButton($target, $label, false, 'darkgreen');
-            }
-            if (($event->booking2 !== '') AND ($sort !== 'booking2')) {
-                $label = 'Sort by ' . $event->booking2;
-                $target = $self . '&mode=' . $mode . '&sort=booking2';
-                echo $this->toolsHelper->buildButton($target, $label, false, 'darkgreen');
-            }
-            $label = 'List all by name';
-            $target = $self . '&mode=alpha';
-            echo $this->toolsHelper->buildButton($target, $label, false, 'darkgreen');
-        }
-
-        echo '<h3>' . $event->event_type . '</h3>';
-        if ($event->event_type_id == 4) {  // Holiday
-            echo '<h2>' . HTMLHelper::_('date', $event->event_date, 'd-M-y') . ' to ';
-            echo HTMLHelper::_('date', $event->event_date_end, 'd-M-y');
-        } else {
-            echo '<h2>' . HTMLHelper::_('date', $event->event_date, 'l d M y');
-        }
-        echo ' <b>' . $event->title . '</b></h2>';
-
-        if ($mode == 'preview') {
-            $toolsTable = new ToolsTable();
-            $toolsTable->add_header($column_headings . ",Special requests");
-            foreach ($rows as $row) {
-                if ($sort == 'name') {
-                    $toolsTable->add_item($row->preferred_name);
-                    $toolsTable->add_item($row->group_name);
-                } else {
-                    $toolsTable->add_item($row->group_name);
-                    $toolsTable->add_item($row->preferred_name);
-                }
-                $toolsTable->add_item($row->created);
-                $toolsTable->add_item($row->email);
-                $toolsTable->add_item($row->partner);
-                if ($event->booking1 !== '') {
-                    $toolsTable->add_item($row->custom1);
-                }
-                if ($event->booking2 !== '') {
-                    $toolsTable->add_item($row->custom2);
-                }
-                $toolsTable->add_item($row->special_request);
-                $toolsTable->generate_line();
-            }
-            $toolsTable->generate_table();
-        } elseif ($mode == 'alpha') {
-            $names = [];
-            foreach ($rows as $row) {
-                $names[] = $row->preferred_name;
-                if ($row->num_places == 2) {
-                    $names[] = $row->partner;
-                }
-            }
-            sort($names);
-            foreach ($names as $name) {
-                echo $name . '<br>';
-            }
-        }
-
-        $back = 'index.php?option=com_ra_events&view=event&id=' . $event_id;
-        $back .= '&Itemid=' . $menu_id;
-        echo $this->toolsHelper->backButton($back);
     }
 
     /**
@@ -263,18 +90,48 @@ class EventController extends BaseController {
     }
 
     public function extractBookings() {
-        echo '<h2>Extract Bookings</h2>';
-        echo '<h4>You can copy this report and paste it into a CSV file, then add extra columns as required</h4>';
         $event_id = $this->app->input->getInt('id', '0');
-        $label = 'Extract details';
-        $link = 'index.php?option=com_ra_events&Itemid=' . $this->menu_id;
-        $link .= '&task=event.extractBookings&id=' . $event_id;
-        $details .= $this->toolsHelper->buildButton($link, $label, True, 'darkgreen');
-
         $bookingHelper = new BookingHelper;
-        $bookingHelper->extractBookings($event_id);
-//        $back = 'index.php?option = com_ra_events&view = events';
-//        echo $this->toolsHelper->backButton($back);
+        $csvData = $bookingHelper->extractBookings($event_id);
+
+        $this->app->setHeader('Content-Type', 'text/csv; charset=utf-8', true);
+        $this->app->setHeader(
+                'Content-Disposition',
+                'attachment; filename="bookings_' . date('Y-m-d_H-i-s') . '.csv"',
+                true
+        );
+        $this->app->sendHeaders();
+        echo $csvData;
+        $this->app->close();
+    }
+
+    /**
+     * Publish button on an event awaiting review (POST with token), for users with
+     * the "Publish events" permission
+     */
+    public function publishEvent() {
+        $this->checkToken('post');
+        $eventsHelper = new \Ramblers\Component\Ra_events\Site\Helpers\EventsHelper;
+        if (!$eventsHelper->canPublishDirectly()) {
+            throw new \Exception(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+        }
+        $id = $this->input->post->getInt('id', 0);
+        $menu_id = $this->input->post->getInt('Itemid', 0);
+        $table = $this->getModel('Event', 'Site')->getTable();
+        if (!$table->load($id) || empty($table->id)) {
+            throw new \Exception('Event not found', 404);
+        }
+        if ((int) $table->state === 0) {
+            $table->state = 1;
+            if ($table->store()) {
+                $this->app->enqueueMessage('Event published', 'success');
+            } else {
+                $this->app->enqueueMessage('Could not publish the event: ' . $table->getError(), 'error');
+            }
+        } else {
+            $this->app->enqueueMessage('This event is not awaiting review', 'notice');
+        }
+        $this->setRedirect(Route::_('index.php?option=com_ra_events&view=event&id=' . $id . '&Itemid=' . $menu_id, false));
     }
 
     /**
@@ -366,14 +223,20 @@ class EventController extends BaseController {
     }
 
     public function registerEmails() {
-        // count the number of attendees
         $event_id = $this->app->input->getInt('id', '0');
         $mailshot_id = $this->app->input->getInt('mailshot_id', '0');
         $eventsHelper = new EventsHelper;
-        $attendee_count = $eventsHelper->countAttendees($event_id);
-        echo 'Attendees for event id ' . $event_id . ': ' . $attendee_count . '<br>';
-//        $eventsHelper->updateOutstanding($mailshot_id, $attendee_count);
+        $eventsHelper->sendEmails($mailshot_id);
+        Factory::getApplication()->enqueueMessage('Message queued for sending', 'info');
         // Redirect to the display screen.
+        $this->setRedirect(Route::_('index.php?option=com_ra_events&view=event&id=' . $event_id, false));
+    }
+
+    public function cancelSending() {
+        $event_id = $this->app->input->getInt('id', '0');
+        $eventsHelper = new EventsHelper;
+        $eventsHelper->cancelSending($event_id);
+        Factory::getApplication()->enqueueMessage('Sending cancelled', 'info');
         $this->setRedirect(Route::_('index.php?option=com_ra_events&view=event&id=' . $event_id, false));
     }
 
@@ -424,95 +287,27 @@ class EventController extends BaseController {
 
     public function showEmail() {
         /*
-         * This can be invoked both view Myemails, view profileform/ layout=bookings
-         * and from the task event.showEmails
-         * In each case it must return to the same place, passing the appropriate parameters
+         * Invoked from the list of emails in Show Reports (task booking_reports.emails),
+         * and returns there
          */
         $id = $this->app->input->getInt('id', '0');
-        $ref_id = $this->app->input->getInt('ref_id', '0');
-        $callback = $this->app->input->getAlnum('callback', '');
         $menu_id = $this->app->input->getInt('Itemid', '0');
+        // Only an RA Events email, seen by someone who may manage its event (as Show Reports)
+        $sql = 'SELECT sub_system, ref FROM #__ra_emails WHERE id=' . (int) $id;
+        $email = $this->toolsHelper->getItem($sql);
+        if (is_null($email)) {
+            throw new \Exception('Email not found', 404);
+        }
+        $bookingHelper = new BookingHelper;
+        if ($email->sub_system !== 'RA Events' || !$bookingHelper->canManageEvent((int) $email->ref)) {
+            throw new \Exception('You are not authorised to see this email', 403);
+        }
+        $ref_id = (int) $email->ref;
         echo '<h2>Email ' . $id . '</h2>';
         $this->toolsHelper->showEmail($id);
 
         $back = 'index.php?option=com_ra_events&Itemid=' . $menu_id;
-        if ($callback == 'myemails') {
-            $back .= '&view=myemails&user_id=' . $ref_id;
-        } elseif ($callback == 'profileform') {
-            $back .= '&task=event.showEmails&id=' . $ref_id;
-            $back .= '&callback=profileform';
-        } else {
-            $back .= '&task=event.showEmails&id=' . $ref_id;
-        }
-        echo $this->toolsHelper->backButton($back);
-    }
-
-    public function showEmails() {
-        /*
-         * Invoked from BookingHelper->showBookings, which in turn can be invoked from:
-         *     administrator/tmpl/event/default.php
-         *     administrator/tmpl/event/edit.php
-         *     tmpl/event/default.php
-         * However, for the first two, buttons are not shown, so this ALWAYS returns to event/default
-         */
-
-        $event_id = $this->app->input->getInt('id', '0');
-        $callback = $this->app->input->getAlnum('callback', '0');
-
-        $sql = 'SELECT title ';
-        $sql .= 'FROM #__ra_events WHERE id=' . $event_id;
-        $title = $this->toolsHelper->getValue($sql);
-        echo '<h2>Emails for ' . $title . '</h2>';
-
-        $target = 'index.php?option=com_ra_events&task=event.showEmail';
-        $target .= '&ref_id=' . $event_id;
-        $target .= '&callback=' . $callback;
-        $target .= '&Itemid=' . $this->menu_id;
-        $target .= '&id=';
-
-        $toolsTable = new ToolsTable();
-        $toolsTable->add_header("Type,Date,Title,Body,From,To,");
-        $sql = 'SELECT id, record_type, date_sent, title, body, ';
-        $sql .= 'sender_name, addressee_name ';
-        $sql .= 'FROM #__ra_emails ';
-        $sql .= 'WHERE sub_system="RA Events" ';
-        $sql .= 'AND ref=' . $event_id . ' ';
-        $sql .= 'ORDER BY record_type ';
-        $rows = $this->toolsHelper->getRows($sql);
-        $total = count($rows);
-        foreach ($rows as $row) {
-            $type = EventsHelper::emailType($row->record_type);
-            $toolsTable->add_item($type);
-            $toolsTable->add_item(HTMLHelper::_('date', $row->date_sent, 'H:i d/m/y'));
-            $toolsTable->add_item($row->title);
-            if (strlen($row->body) > 516) {
-                $body = strip_tags(substr($row->body, 0, 516)) . ' ....';
-//        $link = '';
-//        echo $this->toolsHelper->buildLink($link, 'Read more', true, 'readmore') . PHP_EOL;
-            } else {
-                $body = strip_tags(rtrim($row->body));
-            }
-            $toolsTable->add_item($body);
-            $toolsTable->add_item($row->sender_name);
-            $toolsTable->add_item($row->addressee_name);
-
-            $info = $this->toolsHelper->imageButton('I', $target . $row->id);
-            $toolsTable->add_item($info);
-            $toolsTable->generate_line();
-        }
-
-        $toolsTable->generate_table();
-        echo 'Total number of emails ' . $total . '<br>';
-//      Always return to view event, bur ensure it in turn can return to
-//      its calling program
-        $back = 'index.php?option=com_ra_events&view=event&id=' . $event_id;
-        if (is_numeric($callback)) {
-            $back .= '&record_type=' . $callback;
-        } elseif ($callback == 'profileform') {
-            $back .= '&view=profileform&layout=bookings';
-        } else {
-            $back .= '&layout=' . $callback;
-        }
+        $back .= '&task=booking_reports.emails&id=' . $ref_id;
         echo $this->toolsHelper->backButton($back);
     }
 

@@ -1,13 +1,9 @@
 <?php
 
 /**
- * @version    2.2.1
- * @package    com_ra_events
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2025 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 20/03/25 CB Return to Dashboard
  * 15/09/25 CB add ContentHelper
+ * 29/11/26 CB prepare for Joomla 6 by removing references to SidebarHelper
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\View\Profiles;
@@ -17,12 +13,12 @@ defined('_JEXEC') or die;
 
 use \Joomla\CMS\Form\Form;
 use \Joomla\CMS\Helper\ContentHelper;
-use \Joomla\CMS\HTML\Helpers\Sidebar;
 use \Joomla\CMS\Language\Text;
 use \Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use \Joomla\CMS\Toolbar\Toolbar;
 use \Joomla\CMS\Toolbar\ToolbarHelper;
 use \Joomla\Component\Content\Administrator\Extension\ContentComponent;
+use Ramblers\Component\Ra_events\Administrator\Helper\ProfileAccessHelper;
 use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
@@ -47,6 +43,9 @@ class HtmlView extends BaseHtmlView {
      * @throws Exception
      */
     public function display($tpl = null) {
+        if (!ProfileAccessHelper::canManageProfiles()) {
+            throw new \Exception(Text::_('JERROR_ALERTNOAUTHOR'), 403);
+        }
         $this->state = $this->get('State');
         $this->items = $this->get('Items');
         $this->pagination = $this->get('Pagination');
@@ -60,7 +59,6 @@ class HtmlView extends BaseHtmlView {
 
         $this->addToolbar();
 
-        $this->sidebar = Sidebar::render();
         parent::display($tpl);
     }
 
@@ -95,9 +93,6 @@ class HtmlView extends BaseHtmlView {
                 ->onclick('return false')
                 ->listCheck(false);
         ToolbarHelper::cancel('bookings.cancel', 'Return to Dashboard');
-
-        // Set sidebar action
-        Sidebar::setAction('index.php?option=com_ra_events&view=profiles');
     }
 
     /**

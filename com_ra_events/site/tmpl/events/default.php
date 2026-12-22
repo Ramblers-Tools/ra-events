@@ -15,6 +15,8 @@
  * 16/06/25 CB If event is from a different site, show details of it in colour
  * 30/06/25 CB pass layout as parameter to Event, use Tools for email
  * 04/08/25 CB only show Group and Number of Bookings if values are present
+ * 15/11/26 RH Edit link on each event the user may edit; organisers see their own
+ *             events awaiting review; use the view's single ToolsHelper
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -24,7 +26,6 @@ use \Joomla\CMS\HTML\HTMLHelper;
 use \Joomla\CMS\Uri\Uri;
 use \Joomla\CMS\Router\Route;
 use \Joomla\CMS\Layout\LayoutHelper;
-use Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 HTMLHelper::_('bootstrap.tooltip');
 HTMLHelper::_('behavior.multiselect');
@@ -41,11 +42,17 @@ $user = Factory::getApplication()->getSession()->get('user');
 $userId = $user->get('id');
 $listOrder = $this->state->get('list.ordering');
 $listDirn = $this->state->get('list.direction');
-$canCreate = $user->authorise('core.create', 'com_ra_events') && file_exists(JPATH_COMPONENT . DIRECTORY_SEPARATOR . 'forms' . DIRECTORY_SEPARATOR . 'eventform.xml');
-$canEdit = $user->authorise('core.edit', 'com_ra_events') && file_exists(JPATH_COMPONENT . DIRECTORY_SEPARATOR . 'forms' . DIRECTORY_SEPARATOR . 'eventform.xml');
+// Organisers (logged-in users with a linked contact record) may create events
+$canCreate = ($this->ownContactId > 0);
 $canCheckin = $user->authorise('core.manage', 'com_ra_events');
 $canChange = $user->authorise('core.edit.state', 'com_ra_events');
 $canDelete = $user->authorise('core.delete', 'com_ra_events');
+$toolsHelper = $this->toolsHelper;
+
+if ($canCreate) {
+    $create_target = 'index.php?option=com_ra_events&task=eventform.add&Itemid=' . $this->menu_id;
+    echo $toolsHelper->buildButton($create_target, 'Create Event', false, 'darkgreen');
+}
 
 // Import CSS
 $wa = $this->document->getWebAssetManager();
@@ -53,7 +60,6 @@ $wa->registerAndUseStyle('ramblers', 'com_ra_tools/ramblers.css');
 
 $target = "index.php?option=com_ra_events&view=event&tmpl=component&Itemid=" . $this->menu_id . '&id=';
 $target_email = 'index.php?option=com_ra_tools&task=system.eventOrganiser&id=';
-$toolsHelper = new ToolsHelper();
 
 // Find the next scheduled Event
 // first find yesterday's date
@@ -125,7 +131,9 @@ $next_id = $toolsHelper->getValue($sql);
                     echo '<a href = "';
                     echo Route::_($link) . '">';
                     echo rtrim($item->title) . PHP_EOL;                      // <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
-                    echo '</a><br>' . PHP_EOL;
+                    echo '</a>';
+                    echo $this->titleExtras($item);   // "Awaiting review" badge / Edit link
+                    echo '<br>' . PHP_EOL;
                     if (!$item->location == '') {
                         echo '<b>Location </b>';
 //. " at " . $item->location . '</h4>';
@@ -136,7 +144,7 @@ $next_id = $toolsHelper->getValue($sql);
                     }
                     if ($item->contact_id > 0) {
                         echo '<b>Contact</b> ' . $this->lookupContact($item->contact_id);
-                        echo $toolsHelper->buildLink($target_email . $item->id, '<span class="icon-envelope" aria-hidden="true"></span>', True);
+                        echo str_replace("<a ", "<a rel=\"nofollow\" ", $toolsHelper->buildLink($target_email . $item->id, '<span class="icon-envelope" aria-hidden="true"></span>', True));   // a form, not a page for search engines
                         echo '<br>';
                     }
                     $details = strip_tags($item->full_details);

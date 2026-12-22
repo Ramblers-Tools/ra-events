@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<form addfieldprefix="Ramblers\Component\Ra_tools\Administrator\Field">
-  <fieldset addruleprefix="Ramblers\Component\Ra_tools\Administrator\Rule">
+<form addfieldprefix="Ramblers\Component\Ra_tools\Site\Field">
+<fieldset addruleprefix="Ramblers\Component\Ra_tools\Administrator\Rule">
     <field name="id" 
            type="text" 
            label="ID"
@@ -52,8 +52,9 @@
            hint="HH:MM"/>
     <field
         name="contact_id"
-        type="Contact"
+        type="racontact"
         label="Contact"
+        required="true"  
         description="Contact name"
     /> 
     <field name="title" size="50" maxlength="50" filter="safehtml" type="text" 
@@ -117,14 +118,59 @@
             <option value="1">JYES</option>
             <option value="0">JNO</option>
     </field>
-    <field name="max_bookings" 
-           size="5" 
-           maxlength="3" 
-           filter="int" type="text" 
+    <field
+        name="requires_payment"
+        type="radio"
+        label="Requires payment"
+        description="Does attending this event require payment"
+        class="btn-group btn-group-yesno"
+        default="0"
+        showon="bookable:1"
+        >
+            <option value="1">JYES</option>
+            <option value="0">JNO</option>
+    </field>
+    <field
+        name="card_payment_enabled"
+        type="radio"
+        label="Allow card payment"
+        description="Let members pay by card (Stripe) once their booking is confirmed. Bank transfer stays available."
+        class="btn-group btn-group-yesno"
+        default="0"
+        showon="bookable:1[AND]requires_payment:1"
+        >
+            <option value="1">JYES</option>
+            <option value="0">JNO</option>
+    </field>
+    <field
+        name="fee_per_place"
+        type="number"
+        label="Fee per place (£)"
+        description="What one place costs, shown to members as the amount due. A member booking for themselves and two guests pays three times this. Needed for card payment."
+        min="0"
+        step="0.01"
+        showon="bookable:1[AND]requires_payment:1"
+        />
+    <field name="max_bookings"
+           size="5"
+           maxlength="3"
+           filter="int" type="text"
            showon="bookable:1"
-           label="Max Bookings" 
+           label="Max Bookings"
            description="Maximum number of bookings acceptable for the Event"
            />
+    <field
+        name="waiting_list_enabled"
+        type="radio"
+        label="Waiting list"
+        description="If the event is full, allow users to join a waiting list"
+        class="btn-group btn-group-yesno"
+        default="0"
+        showon="bookable:1"
+        >
+            <option value="1">JYES</option>
+            <option value="0">JNO</option>
+    </field>
     <field
         name="notify_organiser"
         type="radio"
@@ -136,7 +182,39 @@
         >
             <option value="1">JYES</option>
             <option value="0">JNO</option>
-    </field>    
+    </field>
+    <field
+        name="multi_guest_enabled"
+        type="radio"
+        label="Multi-guest booking"
+        description="Allow a booker to bring more than one guest"
+        showon="bookable:1"
+        class="btn-group btn-group-yesno"
+        default="0"
+        >
+            <option value="1">JYES</option>
+            <option value="0">JNO</option>
+    </field>
+    <field name="max_guests"
+           size="5"
+           maxlength="3"
+           filter="int" type="text"
+           showon="multi_guest_enabled:1"
+           label="Max guests per booking"
+           description="Maximum number of additional guests a booker may bring, not counting themselves"
+           />
+    <field
+        name="requires_ice"
+        type="radio"
+        label="Requires emergency contact"
+        description="Ask attendees for an In Case of Emergency contact, shown to the organiser"
+        showon="bookable:1"
+        class="btn-group btn-group-yesno"
+        default="0"
+        >
+            <option value="1">JYES</option>
+            <option value="0">JNO</option>
+    </field>
     <field name="booking_info" 
            type="editor" 
            buttons="true" 

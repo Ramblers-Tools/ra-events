@@ -8,6 +8,9 @@
  * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 24/03/25 CB extra fields in getItem
  * 16/10/25 CB show custom fields
+ * 11/12/26 CB validate: user_id must be an unblocked user with an RA profile (user picker has no option list)
+ * 11/12/26 CB guests as on the site booking form (stored in #__ra_booking_guests, not partner);
+ *             custom fields for a new booking once its event is known; getEvent for the view
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\Model;
@@ -25,6 +28,7 @@ use \Joomla\CMS\Filter\OutputFilter;
 use \Joomla\CMS\Event\Model;
 use Joomla\CMS\Event\AbstractEvent;
 use \Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
+use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
 
 /**
  * Booking model.
@@ -53,6 +57,11 @@ class BookingModel extends AdminModel {
      * @since  2.0
      */
     protected $item = null;
+
+    /**
+     * @var    object|null  The booking's event (custom fields, guest settings), see getEvent
+     */
+    protected $event = null;
 
     /**
      * Returns a reference to the a Table object, always creating it.
@@ -96,26 +105,20 @@ class BookingModel extends AdminModel {
         if (empty($form)) {
             return false;
         }
-        $id = Factory::getApplication()->input->getInt('id', '0');
-        $toolsHelper = new ToolsHelper;
-        $sql = 'SELECT e.id, e.booking1, e.booking1_hint,e.booking2, e.booking2_hint ';
-        $sql .= 'FROM #__ra_events AS e ';
-        $sql .= 'INNER JOIN #__ra_bookings as b ON b.event_id = e.id ';
-        $sql .= 'WHERE b.id=' . $id;
-        $event = $toolsHelper->getItem($sql);
+        $event = $this->getEvent();
 
 //        $event_id = Factory::getApplication()->getUserState('com_ra_events.bookingform.event_id', 0);
 //        $user_id = Factory::getApplication()->getUserState('com_ra_events.bookingform.user_id', 0);
 //        $message = 'model: event=' . $event->id . ', booking1=' . $event->booking1 . ', id=' . $id;
 //        Factory::getApplication()->enqueueMessage($message, 'info');
 //        // see https://manual.joomla.org/docs/general-concepts/forms/manipulating-forms/
-        if ($event->booking1 == '') {
+        if (is_null($event) || (string) $event->booking1 === '') {
             $form->removeField('custom1');
         } else {
             $xml = $this->buildField(1, $event->booking1, $event->booking1_hint);
             $form->setField($xml);
         }
-        if ($event->booking2 == '') {
+        if (is_null($event) || (string) $event->booking2 === '') {
             $form->removeField('custom2');
         } else {
             $xml = $this->buildField(2, $event->booking2, $event->booking2_hint);
@@ -295,8 +298,128 @@ class BookingModel extends AdminModel {
         }
     }
 
+    /**
+     * The user_id field is a modal picker (rauser), so the form cannot check the value
+     * against a list of options. Check it here instead.
+     */
+    public function validate($form, $data, $group = null) {
+        $validData = parent::validate($form, $data, $group);
+        if ($validData === false) {
+            return false;
+        }
+
+        $userId = (int) ($validData['user_id'] ?? 0);
+        $db = $this->getDatabase();
+        $query = $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__users', 'u'))
+                ->innerJoin($db->quoteName('#__ra_profiles', 'p') . ' ON ' . $db->quoteName('p.id') . ' = ' . $db->quoteName('u.id'))
+                ->where($db->quoteName('u.id') . ' = ' . $userId)
+                ->where($db->quoteName('u.block') . ' = 0');
+        $db->setQuery($query);
+        if ($userId <= 0 || (int) $db->loadResult() !== 1) {
+            $this->setError('Please select a user who is not blocked and has an RA profile.');
+            return false;
+        }
+
+        return $validData;
+    }
+
+    /**
+     * The booking's event: the one given, else from the booking being edited, or for a new
+     * booking the event chosen on the form (once posted). Null if not yet known.
+     */
+    public function getEvent($event_id = 0) {
+        $event_id = (int) $event_id;
+        if ($event_id === 0 && $this->event !== null) {
+            return $this->event ?: null;
+        }
+        $app = Factory::getApplication();
+        $toolsHelper = new ToolsHelper;
+        $id = $app->input->getInt('id', 0);
+        if ($event_id > 0) {
+            // given
+        } elseif ($id > 0) {
+            $event_id = (int) $toolsHelper->getValue('SELECT event_id FROM #__ra_bookings WHERE id=' . $id);
+        } else {
+            $posted = $app->input->get('jform', array(), 'array');
+            $kept = (array) $app->getUserState('com_ra_events.edit.booking.data', array());
+            $event_id = (int) ($posted['event_id'] ?? ($kept['event_id'] ?? 0));
+        }
+        $event = null;
+        if ($event_id > 0) {
+            $sql = 'SELECT id, booking1, booking1_hint, booking2, booking2_hint, ';
+            $sql .= 'multi_guest_enabled, max_guests, max_bookings ';
+            $sql .= 'FROM #__ra_events WHERE id=' . $event_id;
+            $event = $toolsHelper->getItem($sql);
+        }
+        $this->event = $event ?: false;
+        return $event;
+    }
+
+    /**
+     * Save, handling guests as the site booking form does: for an event with multi-guest
+     * booking, the guest names are posted as guest_count and guests[] (outside jform),
+     * num_places becomes guests + 1 and partner is cleared; the names are stored in
+     * #__ra_booking_guests. The admin may book beyond capacity, with a warning.
+     */
+    public function save($data) {
+        $app = Factory::getApplication();
+        // The event as saved (the form's event, which may differ from the one loaded)
+        $event = $this->getEvent((int) ($data['event_id'] ?? 0));
+        $guests = null;
+        if (!is_null($event) && (int) $event->multi_guest_enabled === 1 && $app->input->getInt('guest_form', 0) === 1) {
+            $guestCount = max(0, $app->input->getInt('guest_count', 0));
+            $posted = array_map('trim', array_slice((array) $app->input->get('guests', array(), 'array'), 0, $guestCount));
+            if ($guestCount > (int) $event->max_guests) {
+                $this->setError('Too many guests: this event allows up to ' . (int) $event->max_guests);
+                return false;
+            }
+            if (count(array_filter($posted, function ($n) {
+                                return $n !== '';
+                            })) < $guestCount) {
+                $this->setError('All guest names must be given');
+                return false;
+            }
+            $data['num_places'] = $guestCount + 1;
+            $data['partner'] = '';
+            $guests = $posted;
+        } elseif ((int) ($data['num_places'] ?? 1) === 2 && trim((string) ($data['partner'] ?? '')) === '') {
+            $this->setError('Name of second person must be given');
+            return false;
+        }
+
+        if (!parent::save($data)) {
+            return false;
+        }
+        $booking_id = (int) $this->getState($this->getName() . '.id');
+        if ($guests !== null && $booking_id > 0) {
+            $bookingHelper = new BookingHelper;
+            $bookingHelper->saveGuests($booking_id, $guests);
+        }
+        if (!is_null($event) && $booking_id > 0) {
+            $toolsHelper = new ToolsHelper;
+            $sql = 'SELECT SUM(num_places) FROM #__ra_bookings WHERE event_id=' . (int) $event->id . ' AND state IN (0,1)';
+            $active = (int) $toolsHelper->getValue($sql);
+            if ($active > (int) $event->max_bookings) {
+                $app->enqueueMessage('This event now has ' . $active . ' places booked, more than its '
+                        . (int) $event->max_bookings . ' places', 'warning');
+            }
+        }
+        return true;
+    }
+
     private function buildField($num, $label, $description) {
-        $xml = new \SimpleXMLElement('<field name="custom' . $num . '" type="text" filter="word" label="' . $label . '" required="true" description="' . $description . '" />');
+        // Built with addAttribute so quotes or ampersands in the organiser's label/hint
+        // cannot break the XML. filter="string" keeps spaces, digits and punctuation.
+        $xml = new \SimpleXMLElement('<field/>');
+        $xml->addAttribute('name', 'custom' . $num);
+        $xml->addAttribute('type', 'text');
+        $xml->addAttribute('filter', 'string');
+        $xml->addAttribute('maxlength', '50');
+        $xml->addAttribute('label', (string) $label);
+        $xml->addAttribute('description', (string) $description);
+        $xml->addAttribute('required', 'true');
         return $xml;
     }
 

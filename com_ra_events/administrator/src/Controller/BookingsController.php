@@ -20,6 +20,7 @@ use Joomla\CMS\MVC\Controller\AdminController;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Utilities\ArrayHelper;
+use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
 
 /**
  * Bookings list controller class.

@@ -299,6 +299,24 @@ class EventTable extends Table implements VersionableTableInterface, TaggableTab
                 }
             }
         }
+        // Card payment (columns exist once RA Events 2.21.0 or RA Treasurer 1.2.0 is installed)
+        if (property_exists($this, 'fee_per_place')) {
+            if ($this->fee_per_place === '' || $this->fee_per_place === null) {
+                $this->fee_per_place = null;
+            } elseif (!is_numeric($this->fee_per_place) || (float) $this->fee_per_place < 0) {
+                $app->enqueueMessage('Fee per place must be an amount in pounds, e.g. 12.50', 'error');
+                return false;
+            } else {
+                $this->fee_per_place = number_format((float) $this->fee_per_place, 2, '.', '');
+            }
+            if (property_exists($this, 'card_payment_enabled')
+                    && (int) $this->card_payment_enabled === 1
+                    && (int) $this->requires_payment === 1
+                    && (float) $this->fee_per_place <= 0) {
+                $app->enqueueMessage('Enter a fee per place to allow card payment', 'error');
+                return false;
+            }
+        }
         if (empty($files['attachments'][0])) {
             $temp = $files;
             $files = array();

@@ -10,6 +10,16 @@
 # 12/02/26 CB delete events/cat_id
 # 30/03/26 CB ra_recipients and ra_mailshots
 # 17/06/25 CB increase length of booking hints 50 -> 100
+# 21/08/26 RH add is_paid/paid_date/paid_by to ra_bookings
+# 21/08/26 RH add requires_payment to ra_events
+# 22/08/26 RH add waiting_list_enabled to ra_events, Waitlisted event state
+# 26/08/26 RH add multi_guest_enabled/max_guests to ra_events, ra_booking_guests
+# 05/10/26 RH add requires_ice to ra_events, ra_ice_contacts
+# 09/12/26 RH ra_bookings.amount_paid (also added by RA Treasurer), read for paid status
+# 09/12/26 RH ra_ice_contacts.consent_date: when the member agreed to us keeping their details
+# 16/11/27 CB added expiry_date to ice_contacts
+# 17/12/26 RH card_payment_enabled/fee_per_place on ra_events (card payment through RA Treasurer)
+# 21/12/26 RH ra_events details/reports/minutes TEXT -> MEDIUMTEXT (AGM reports went over 64 KB)
 #-------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `#__ra_bookings` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -17,6 +27,7 @@ CREATE TABLE IF NOT EXISTS `#__ra_bookings` (
     `user_id` INT NOT NULL,
     `num_places` INT NOT NULL DEFAULT "1",
     `partner` VARCHAR(50) NULL ,
+    `special_request` VARCHAR(100) NULL ,
     `custom1` varchar(50) NOT NULL DEFAULT "?" ,
     `custom2` varchar(50) NOT NULL DEFAULT "?" ,
     `state` INT DEFAULT 0,
@@ -26,9 +37,41 @@ CREATE TABLE IF NOT EXISTS `#__ra_bookings` (
     `confirmed_by` INT NOT NULL DEFAULT 0,
     `cancelled` DATETIME NULL,
     `cancelled_by` INT NOT NULL DEFAULT 0,
+    `is_paid` TINYINT(1) NOT NULL DEFAULT 0,
+    `paid_date` DATETIME NULL,
+    `paid_by` INT NOT NULL DEFAULT 0,
+    `amount_paid` DECIMAL(7,2) NULL DEFAULT NULL,
 PRIMARY KEY (`id`),
 INDEX idx_event_id(event_id),
 INDEX idx_userid(user_id)
+) DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+#-------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `#__ra_booking_guests` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `booking_id` INT NOT NULL,
+    `name` VARCHAR(100) NOT NULL,
+    `created` DATETIME NOT NULL,
+    PRIMARY KEY (`id`),
+    INDEX idx_booking_id(booking_id)
+) DEFAULT COLLATE=utf8mb4_unicode_ci;
+
+#-------------------------------------------------------------------------------
+# In Case of Emergency contact details, one row per member (user_id is the Joomla user id)
+CREATE TABLE IF NOT EXISTS `#__ra_ice_contacts` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id` INT UNSIGNED NOT NULL ,
+    `contact_name` VARCHAR(100)  NOT NULL ,
+    `relationship` VARCHAR(50)  NOT NULL ,
+    `phone` VARCHAR(50)  NOT NULL ,
+    `created` DATETIME NULL  DEFAULT NULL ,
+    `created_by` INT(11)  NULL  DEFAULT 0,
+    `modified` DATETIME NULL DEFAULT NULL ,
+    `modified_by` INT(11)  NULL DEFAULT 0,
+    `expiry_date` DATETIME NULL DEFAULT NULL ,
+    `consent_date` DATETIME NULL DEFAULT NULL ,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY idx_ice_user_id(user_id)
 ) DEFAULT COLLATE=utf8mb4_unicode_ci;
 
 #-------------------------------------------------------------------------------
@@ -40,9 +83,9 @@ CREATE TABLE IF NOT EXISTS `#__ra_events` (
     `event_time` VARCHAR(5) NOT NULL DEFAULT "19:00",
     `event_type_id` INT  NOT NULL,
     `title` VARCHAR(255)  NULL DEFAULT "",
-    `details` text  DEFAULT NULL,
-    `reports` TEXT DEFAULT NULL,
-    `minutes` TEXT DEFAULT NULL,
+    `details` MEDIUMTEXT DEFAULT NULL,
+    `reports` MEDIUMTEXT DEFAULT NULL,
+    `minutes` MEDIUMTEXT DEFAULT NULL,
     `group_code` varchar(4) NOT NULL,
     `location` text NULL,
     `contact_id` int(11) DEFAULT "0",
@@ -55,7 +98,14 @@ CREATE TABLE IF NOT EXISTS `#__ra_events` (
     `shareable` INT DEFAULT '0',
     `share_date` DATETIME NULL DEFAULT NULL,
     `bookable`INT DEFAULT '0',
+    `requires_payment` INT DEFAULT '0',
+    `card_payment_enabled` TINYINT NOT NULL DEFAULT 0,
+    `fee_per_place` DECIMAL(7,2) NULL DEFAULT NULL,
     `max_bookings`INT DEFAULT '20',
+    `waiting_list_enabled` INT DEFAULT '0',
+    `multi_guest_enabled` INT DEFAULT '0',
+    `max_guests` INT DEFAULT '1',
+    `requires_ice` INT DEFAULT '0',
     `num_bookings`INT DEFAULT '0',
     `notify_organiser`INT DEFAULT '0',
     `booking_info` TEXT DEFAULT NULL,
@@ -91,12 +141,13 @@ PRIMARY KEY (`id`)
 INSERT INTO `#__ra_event_states` (seq,id,title) VALUES
 (1,0,'Provisional'),
 (2,1,'Confirmed'),
-(3,-2, 'Cancelled');
+(3,-2, 'Cancelled'),
+(4,-1, 'Waitlisted');
 #-------------------------------------------------------------------------------
 DROP TABLE IF EXISTS `#__ra_event_types`;
 CREATE TABLE IF NOT EXISTS `#__ra_event_types` (
     `id` int(11) UNSIGNED  NOT NULL AUTO_INCREMENT,
-    `description` varchar(20) NOT NULL,
+    `description` varchar(100) NOT NULL,
     `ordering` INT NOT NULL DEFAULT 0,
     `state` TINYINT(1) NOT NULL DEFAULT 1,
     PRIMARY KEY (`id`)

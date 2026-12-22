@@ -1,12 +1,8 @@
 <?php
 
 /**
- * @version    2.2.1
- * @package    com_ra_events
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2025 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 14/04/25 CB create new records
+ * 29/11/26 CB prepare for Joomla 6 by removing references to SidebarHelper
  */
 
 namespace Ramblers\Component\Ra_events\Administrator\View\Eventtypes;
@@ -20,7 +16,6 @@ use \Joomla\CMS\Toolbar\ToolbarHelper;
 use \Joomla\CMS\Language\Text;
 use \Joomla\Component\Content\Administrator\Extension\ContentComponent;
 use \Joomla\CMS\Form\Form;
-use \Joomla\CMS\HTML\Helpers\Sidebar;
 use \Ramblers\Component\Ra_tools\Site\Helpers\ToolsHelper;
 
 /**
@@ -70,7 +65,6 @@ class HtmlView extends BaseHtmlView {
 
         $this->addToolbar();
 
-        $this->sidebar = Sidebar::render();
         parent::display($tpl);
     }
 
@@ -104,8 +98,6 @@ class HtmlView extends BaseHtmlView {
                 ->onclick('return false')
                 ->listCheck(false);
         ToolbarHelper::cancel('events.cancel', 'Return to Dashboard');
-        // Set sidebar action
-        Sidebar::setAction('index.php?option=com_ra_events&view=eventtypes');
     }
 
     /**

@@ -77,15 +77,13 @@
             description="Default for Maximum number of bookings"
             default="20"
         />          
+        <!-- Only contacts linked to a user with an RA profile, shown by preferred name -->
         <field
             name="default_contact"
-            type="sql"
+            type="racontact"
+            addfieldprefix="Ramblers\Component\Ra_tools\Site\Field"
             label="Default contact"
             description="Person to be contacted about Events if no contact available"
-            sql_select="id, name" 
-            sql_from="`#__contact_details` WHERE published=1" 
-            key_field="id" 
-            value_field="name"
             required="true"
         />         
         <field name="default_message" 

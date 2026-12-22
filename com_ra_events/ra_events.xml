@@ -5,17 +5,83 @@
     01/09/25 CB changed folder name from src to api
     02/10/25 CB version 2.3.0 - bespoike fields on events/bookings
     27/02/26 CB version 2.4.12 - created with service provider
+    21/08/26 RH version 2.6.0 - track paid status on bookings
+    21/08/26 RH version 2.7.0 - restrict paid status to authorised users, per-event opt-in
+    21/08/26 RH version 2.7.1 - fix permission label
+    21/08/26 RH version 2.7.2 - show requires_payment field on event edit form
+    22/08/26 RH version 2.8.0 - grouped booking status boxes, event waiting list
+    22/08/26 RH version 2.8.1 - fix mailshot queue/cancel sending button, updateOutstanding bug
+    22/08/26 RH version 2.8.2 - auto-enable plg_ra_eventscli console plugin on install
+    22/08/26 RH version 2.8.3 - show Max Places box on bookings page
+    25/08/26 RH version 2.9.0 - front-end event create/edit for organisers
+    25/08/26 RH version 2.9.1 - front-end event form: full admin field parity
+    25/08/26 RH version 2.9.2 - front-end event form: conditional fields by type, fix yes/no radio display
+    25/08/26 RH version 2.9.3 - event type editable on create only, not on edit
+    25/08/26 RH version 2.10.0 - front-end event create is now a 2-step wizard (type, then full form)
+    25/08/26 RH version 2.10.1 - fix Timefield validation, restore Details editor, fix bookable-conditional fields
+    25/08/26 RH version 2.10.2 - fix "Incorrect date value" save error for event_date_end on non-holiday events
+    25/08/26 RH version 2.10.3 - guard My Bookings page against a failed query (surface the real DB error under JDEBUG instead of a fatal count() TypeError)
+    25/08/26 RH version 2.10.4 - admin Events list defaults Status filter to "All Events", matching the filter form's own default, so pending-review events aren't hidden on a fresh session
+    25/08/26 RH version 2.10.5 - fix fresh-install SQL missing #__ra_bookings.special_request (present via script.php migration but absent from install.mysql.utf8.sql)
+    25/08/26 RH version 2.10.6 - stack event type choices vertically on create-event step 1
+    25/08/26 RH version 2.10.7 - widen #__ra_event_types.description from varchar(20) to varchar(100)
+    25/08/26 RH version 2.10.8 - front-end event form: label the Details field "Agenda" for Committee meetings
+    26/08/26 RH version 2.11.0 - front-end event form: group fields into uitab tabs, mirroring the admin edit form
+    26/08/26 RH version 2.12.0 - multi-guest booking: per-event toggle/max guests, guest-count picker + names, Show Guests modal, guest-aware emails/exports
+    26/08/26 RH version 2.12.1 - require Last Date for Holiday/weekend events on the front-end event form (fix "Incorrect date value" save error)
+    26/08/26 RH version 2.12.2 - Select Users: warn when booking/multi-booking a full event with waiting list disabled, instead of silently showing "Book"
+    26/08/26 RH version 2.12.3 - fix Show Guests button styling, move Multi-guest booking field under Max Bookings on the event edit form
+    26/08/26 RH version 2.12.4 - add Show Guests button to My Bookings page
+    26/08/26 RH version 2.12.5 - booking form: hide the Single/Two persons choice when guest bookings are off, book single person directly
+    26/08/26 RH version 2.13.0 - organiser Select Users: route manual "Book" through the booking form (instead of an instant zero-guest booking) when the event has multi-guest booking on, so guests can be selected up front; hide bulk Multi-book for such events since it can't collect per-user guest names, matching the existing custom-fields behaviour
+    26/08/26 RH version 2.13.1 - booking form: default state to Confirmed (not Provisional) when the organiser is adding someone directly, and run the proper confirm step (confirmed_by/date, correct email) instead of the generic provisional-worded acknowledgement
+    26/08/26 RH version 2.14.0 - self-service "Manage My Booking": members can add/remove/edit guests while Provisional (edit names only once Confirmed), and cancel their own booking - or, once Confirmed, send a cancellation request to the organiser instead
+    26/08/26 RH version 2.14.1 - fix "Call to a member function getItem() on false" on Manage My Booking save/cancel - drop the unreliable Joomla Model layer, load the booking directly via BookingHelper::getOwnedBooking()
+    26/08/26 RH version 2.14.2 - fix organiser "Add to wait list" wrongly blocked with "Not enough places left for that many guests" on multi-guest events - the guest-count capacity check now skips itself for a deliberate waitlist booking
+    23/09/26 RH version 2.14.3 - fix BookingHelper::generateInvitation() using an undefined $toolsHelper (a stale commented-out assignment left it unset) instead of $this->toolsHelper - reported by Charlie
+    05/10/26 RH version 2.14.4 - security fix: event page's "New message"/"Show Reports" buttons were visible to everyone including anonymous visitors, and EventController::bookingReports() had no authorisation check at all, exposing booked members' names/emails to anyone who knew an event id. Both now require the event's own organiser or core.edit
+    05/10/26 RH version 2.15.0 - In Case of Emergency (ICE) details: members record a contact name/relationship/telephone on a new "My emergency contact" page, events can be flagged as requiring them, and the organiser sees them on the booking reports
+    05/10/26 RH version 2.15.1 - fix Show Reports columns being one out of step with their headings - a stray extra comma in the heading list produced an empty column that shifted Email onwards (and the new ICE columns) left by one
+    05/10/26 RH version 2.15.2 - fix the print button on Show Reports giving a not-found error - showPrint() was passed $target before it was assigned, so the link had no URL
+    06/10/26 RH version 2.15.3 - stop a double-submitted booking form (or a second click on a Book button while a slow request runs) creating duplicate bookings - refused server-side, and the Submit button now disables itself while saving
+    13/10/26 RH version 2.15.4 - fix "Unknown column max_guests" aborting the install on sites upgrading from before 2.12.0 - migration blocks run newest gate first, so the ICE block ran before the one that creates max_guests and its ALTER ... AFTER max_guests failed. Dropped that positional clause and the two older ones with the same cross-block dependency
+    15/11/26 RH version 2.16.0 - public upcoming events feed for the Ramblers Tools app (GET /api/index.php/v1/ra_events/upcoming): this site's own confirmed and cancelled events, with places taken and whether payment is needed; booking information is left out, as it's for payment details
+    15/11/26 RH version 2.16.1 - Edit link on each event in the events list for the organiser (or anyone with core.edit); organisers can see and open their own events while awaiting review (previously a 403 straight after creating one); the badge and Edit link also show in the "all" and "committee" list layouts; booking counts on the event page are right for unpublished events, and no new bookings can be made on an unpublished event (buttons hidden, and refused when the booking is saved); fix lookupContact using $sql before it was set
+    15/11/26 RH version 2.16.2 - Select Users: a waitlisted user showed the previous row's button (e.g. "Add to wait list") because state -1 had no case; now shows "Remove from wait list", as Show Bookings offers. Confirm there now returns to the same event's list
+    15/11/26 RH version 2.16.3 - booking status shown as coloured badges everywhere (Show Bookings, event page, member's bookings, Manage My Booking, Select Users, admin, confirmation email): Provisional amber, Confirmed green, Confirmed (Unpaid) orange when the event needs payment, Confirmed (Paid) green, Waitlisted blue, Cancelled grey
+    15/11/26 RH version 2.17.0 - app events feed: contact_url, the website form that emails the event contact
+    19/11/26 RH version 2.19.0 - search-friendly addresses: event pages are /menu/35-event-title.html (old number-only addresses redirect with a 301), menu items no longer add ?event_type_id=, the Back link is a routed address, event pages have a canonical link (the menu item for the event type, else the Diary), Email the organiser links are rel="nofollow"; an event keeps the list it was opened from (a coach trip was filed under Weekends Away and Back went there)
+    29/11/26 CB version 2.20.0 - Fix admin event form (missing rule), tweak display in bookiung form (for Shrewsbury), tidy displays
+    09/12/26 RH version 2.20.1 - removed the Mark as paid/unpaid (cart) button from Show Bookings and the Paid toggle in admin Bookings, with their tasks and the manage.payments permission: payments are now recorded in RA Treasurer. The Confirmed (Paid)/(Unpaid) badges, the Paid count on Show Bookings and the admin Paid column now use amount_paid (paid when above zero) instead of is_paid
+    09/12/26 RH version 2.20.2 - Show Bookings and the waiting list: the Action buttons stay on one row (each is its own form, so a narrow column stacked them); the Status column shows just the badge, without a repeated "Status:"
+    09/12/26 RH version 2.20.3 - Action buttons really on one row: each button's form now has an inline display style, as the Bootstrap d-inline class it relied on is not loaded by every site template
+    09/12/26 RH version 2.20.4 - amounts paid shown with a pound sign (e.g. £60.00) on Show Bookings, the booking reports, the admin event bookings and the admin Bookings list; CSV downloads keep the plain number
+    09/12/26 RH version 2.20.5 - My emergency contact: a tick box to agree to us keeping the details until the member removes them; details are not saved without it, and the date agreed is stored (new column ra_ice_contacts.consent_date). Details saved before this show a prompt to tick and save
+    09/12/26 RH version 2.20.6 - adds ra_bookings.amount_paid if RA Treasurer hasn't: paid status reads it since 2.20.1, so pages such as Manage My Booking failed on sites without RA Treasurer
+    10/12/26 RH version 2.20.7 - event page: visitors who aren't logged in see "Please log in to book a place on this event" and a Log in to book button on bookable, upcoming events; it returns them to the event after logging in (previously nothing was shown)
+    10/12/26 RH version 2.20.8 - Show Reports: the Guests column in the List bookings reports showed 0 for every booking; it now shows the places booked beyond the member's own
+    09/12/26 CB version 2.20.9 (from new-tokens) - booking email links use encrypted com_ra_tools TokenHelper tokens; users and profiles created via PersonHelper; dependency checks moved to the package script
+    11/12/26 CB version 2.20.9 - New Booking for the organiser or a Super User (event page and Show Bookings), choosing the person with the RA Tools user picker (requires RA Tools 4.5.3); admin booking form uses the same picker; Make provisional on Show Bookings (emails the person booked); Select Users and Show emails removed (superseded by New Booking and Show Reports); access checks on making/joining bookings, showing a booking, Show Reports and single emails; acknowledgement still sent when the organiser has no linked user; Default contact option lists contacts with an RA profile; greeting and Show my bookings on My emergency contact
+    12/12/26 CB version 2.20.9 - admin booking form handles a variable number of guests (stored in the guests table) and the event's two questions, and shows the amount paid read-only; Waitlisted added to the booking status lists; editing a booking no longer resets a waitlisted or cancelled status; answers to the event's questions keep spaces and punctuation
+    17/12/26 RH version 2.20.10 - event booking box: "Book someone else" (was New Booking) and "Book myself" beside it, no stray comma before "spaces available" when there are no bookings, spacing between the buttons
+    17/12/26 RH version 2.21.0 - optional Pay by card (Stripe, through RA Treasurer 1.2.0) for confirmed bookings
+    18/12/26 RH version 2.21.1 - "Book someone else" on a full event puts the booking on the waiting list (or refuses it if there is none) instead of going over the limit; the booking form shows Waitlisted and "Add to waiting list", the real waiting list count, and 0 for empty counts
+    18/12/26 RH version 2.22.0 - new permission "Create events for another organiser" (give it to an Event manager group): on the front-end event form they choose the organiser, and they can see and edit the events they created for someone else
+    18/12/26 RH version 2.23.0 - new permission "Publish events" (give it to an Event manager group): their own new front-end events are published straight away; they see, edit and publish (Publish button on the event page) events others have submitted, and are emailed when one is submitted. Fix: the booking buttons on the event page were missing for organisers in 2.22.0
+    19/12/26 RH version 2.23.1 - the component now shows as "RA Events" (not com_ra_events) in Global Configuration and elsewhere: its language files were in the wrong folder, so they never loaded
+    22/12/26 RH version 2.23.3 - an event's Details, Reports and Minutes can now hold up to 16 MB (were limited to 64 KB): saving AGM committee reports failed with "Data too long for column 'reports'"
+    22/12/26 RH version 3.0.0 - first full release. Security: the front-end profile form and the summary of answers to an event's questions no longer put what people typed straight into a database query; the profile form now refuses an email address that is already in use
 -->
 <extension type="component" version="4.0" method="upgrade">
     <name>RA Events</name>
     <element>com_ra_events</element>
-    <creationDate>03/Aug 2026</creationDate>
+    <creationDate>22 Dec 2026</creationDate>
     <copyright>Copyright (C) 2022. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
     <author>Charlie Bigley</author>
     <authorEmail>webmaster@bigley.me.uk</authorEmail>
     <authorUrl>https://docs.stokeandnewcastleramblers.org.uk</authorUrl>
-    <version>2.5.1</version>
+    <version>3.0.0</version>
     <description>Support for Events and Bookings</description>
     <namespace path="src">Ramblers\Component\Ra_events</namespace>   
     <scriptfile>script.php</scriptfile>	
@@ -38,6 +104,7 @@
         <menu link="option=com_ra_events&amp;view=events">RA Events</menu>
         <files folder="administrator">
             <folder>forms</folder>
+            <folder>language</folder>
             <folder>presets</folder>
             <folder>services</folder>
             <folder>sql</folder>

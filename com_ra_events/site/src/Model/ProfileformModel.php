@@ -1,13 +1,9 @@
 <?php
 
 /**
- * @version    2.5.0
- * @package    com_ra_events
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2025 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 20/03/25 CB use CurrentUserInterface;
  * 17/06/26 CB copied back from production source
+ * 29/11/26 CB remove diagnostic displays
  */
 
 namespace Ramblers\Component\Ra_events\Site\Model;
@@ -317,16 +313,12 @@ class ProfileformModel extends FormModel implements CurrentUserInterface {
         $table = $this->getTable();
 
         if (!empty($id)) {
-            echo '<br>Model loading $id<br>';
             $table->load($id);
         }
         if (!$table->check($data) == true) {
             return false;
         }
 
-        echo '<br>Model<br>';
-        var_dump($data);
-        echo '<br>';
 
         try {
             if ($table->save($data) === true) {

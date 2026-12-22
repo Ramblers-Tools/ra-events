@@ -1,11 +1,8 @@
 <?php
 /**
- * @version    2.5.1
- * @package    com_ra_events
- * @author     Charlie Bigley <charlie@bigley.me.uk>
- * @copyright  2025 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 03/08/26 CB correct css
+ * 16/11/26 CB added amount_paid column to bookings table display
+ * 09/12/26 RH Paid column is read-only and based on amount_paid: payments are recorded in com_ra_treasurer
  */
 // No direct access
 defined('_JEXEC') or die;
@@ -17,6 +14,9 @@ use \Joomla\CMS\Router\Route;
 use \Joomla\CMS\Layout\LayoutHelper;
 use \Joomla\CMS\Language\Text;
 use Joomla\CMS\Session\Session;
+use Ramblers\Component\Ra_events\Site\Helpers\BookingHelper;
+
+$bookingHelper = new BookingHelper;
 
 HTMLHelper::_('bootstrap.tooltip');
 HTMLHelper::_('behavior.multiselect');
@@ -58,6 +58,7 @@ $listDirn = $this->state->get('list.direction');
                             <th class='left'>
                                 <?php echo HTMLHelper::_('searchtools.sort', 'User', 'p.preferred_name', $listDirn, $listOrder); ?>
                             </th>
+
                             <th class='left'>
                                 <?php echo HTMLHelper::_('searchtools.sort', 'Number', 'a.num_places', $listDirn, $listOrder); ?>
                             </th>
@@ -67,6 +68,12 @@ $listDirn = $this->state->get('list.direction');
 
                             <th  scope="col" class="w-1 text-center">
                                 <?php echo HTMLHelper::_('searchtools.sort', 'JSTATUS', 'a.state', $listDirn, $listOrder); ?>
+                            </th>
+                            <th class='left'>
+                                <?php echo HTMLHelper::_('searchtools.sort', 'AmountPaid', 'a.amount_paid', $listDirn, $listOrder); ?>
+                            </th>
+                            <th  scope="col" class="w-1 text-center">
+                                <?php echo HTMLHelper::_('searchtools.sort', 'Paid', 'a.amount_paid', $listDirn, $listOrder); ?>
                             </th>
                         </tr>
                     </thead>
@@ -114,13 +121,25 @@ $listDirn = $this->state->get('list.direction');
                                     <?php echo $item->num_places; ?>
                                 </td>
                                 <td>
-                                    <?php echo $item->partner; ?>
+                                    <?php
+                                    $guests = $bookingHelper->guestNames($item->id);
+                                    echo !empty($guests) ? implode(', ', $guests) : $item->partner;
+                                    ?>
                                 </td>
 
                                 <td class="text-center">
                                     <?php echo HTMLHelper::_('jgrid.published', $item->state, $i, 'bookings.', $canChange, 'cb'); ?>
                                 </td>
-
+                                <td>
+                                    <?php echo BookingHelper::money($item->amount_paid); ?>
+                                </td>
+                                <td class="text-center">
+                                    <?php if ($item->state == 1 && $item->event_requires_payment) : ?>
+                                        <?php echo (float) $item->amount_paid > 0 ? 'Paid' : 'Not paid'; ?>
+                                    <?php else : ?>
+                                        &nbsp;
+                                    <?php endif; ?>
+                                </td>
 
 
 

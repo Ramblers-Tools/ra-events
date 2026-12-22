@@ -2,11 +2,7 @@
 
 /**
  * Contains functions used in the back end and the front end
- * @version    2.5.0
- * @component  com_ra_events
- * @author     Charlie Bigley <webmaster@bigley.me.uk>
- * @copyright  2023 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
+
  * 18/06/25 CB created
  * 28/08/25 CB use apisites from tools, not events
  * 09/09/25 CB deleted function notifyOrganiser
@@ -20,6 +16,11 @@
  * 09/03/26 CB add function createLog (calls ToolsHelper->createLog)
  * 06/04/26 CB registerEmails
  * 03/08/26 CB get website_base from com_ra_tools, not com_ra_events
+ * 29/11/26 CB dumpShared: Super Users only
+ * 18/12/26 RH canChooseOrganiser() and canEditEvent(): Event managers choose the organiser of a
+ *             front-end event, and edit the events they created for someone else
+ * 18/12/26 RH canPublishDirectly(): "Publish events" permission; reviewers edit events awaiting review;
+ *             notifyReviewers() emails them when an event is submitted
  */
 
 namespace Ramblers\Component\Ra_events\Site\Helpers;
@@ -116,8 +117,12 @@ class EventsHelper {
 
     public function dumpShared($api_site_id, $events) {
 // Invoked from ApisitesController.refresh
+        // Dumps raw data from the remote site, so only for Super Users
+        if (!$this->toolsHelper->isSuperuser()) {
+            throw new \RuntimeException('Dump of Shared events is only available to Super Users', 403);
+        }
         echo '<h2>Dump of Shared events</h2>';
-        $sql = 'SELECT * FROM #__ra_api_sites WHERE id=' . $api_site_id;
+        $sql = 'SELECT * FROM #__ra_api_sites WHERE id=' . (int) $api_site_id;
 
         $site = $this->toolsHelper->getItem($sql);
         $website = $site->url;
@@ -169,6 +174,14 @@ class EventsHelper {
             $header_text .= 'New booking:';
         } elseif ($record_type == '4') {
             $header_text .= 'Message to everyone booked onto: ';
+        } elseif ($record_type == '5') {
+            $header_text .= 'Booking Confirmed: ';
+        } elseif ($record_type == '6') {
+            $header_text .= 'Payment Received: ';
+        } elseif ($record_type == '7') {
+            $header_text .= 'Booking Cancelled: ';
+        } elseif ($record_type == '8') {
+            $header_text .= 'Waiting List: ';
         } else {
             $header_text .= 'Message of type: ' . $record_type;
         }
@@ -220,7 +233,7 @@ class EventsHelper {
         if (JDEBUG) {
             $message = 'Site id ' . $site_id . ', ';
             $message .= 'Seeking events from ' . $url;
-            $message .= 'Token is ' . $token;
+            $message .= ', Authentication token is configured';
             $this->messages[] = $message;
         }
 //      set up maximum time of 5 minutes
@@ -255,48 +268,41 @@ class EventsHelper {
         $rawResponse = curl_exec($curl);
         $error = curl_error($curl);
         $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-        $headerSize = curl_getinfo($curl, CURLINFO_HEADER_SIZE);
-        $responseHeaders = '';
-        $responseBody = '';
-        if ($rawResponse !== false) {
-            $responseHeaders = substr($rawResponse, 0, $headerSize);
-            $responseBody = substr($rawResponse, $headerSize);
-        }
-//        if (curl_errno($curl)) {
-//            echo curl_error($curl);
-//        }
+        $responseBody = $rawResponse;
         curl_close($curl);
 
+        if ($responseBody === false) {
+            $this->messages[] = 'Request failed: ' . $error;
+            $this->messages[] = 'Endpoint: ' . $url;
+            return false;
+        }
+
         if ($httpCode !== 200) {
-            $message = 'Error: ' . $httpCode;
+            $message = 'HTTP error: ' . $httpCode;
             if ($httpCode == 401) {
                 $message .= ': Authorization Required (Token missing or invalid)';
-            } else {
+            } elseif ($error !== '') {
                 $message .= ': ' . $error;
             }
             $this->messages[] = $message;
-            $this->messages[] = 'Endpoint: ' . $endpoint;
-            if ($responseHeaders !== '') {
-                $this->messages[] = 'Response headers: ' . trim($responseHeaders);
-            }
+            $this->messages[] = 'Endpoint: ' . $url;
             if ($responseBody !== '') {
                 $this->messages[] = 'Response body: ' . substr($responseBody, 0, 500);
             }
-//            return false;
+            return false;
         }
+
         $details = json_decode($responseBody, true);
         if ($details === null && json_last_error() !== JSON_ERROR_NONE) {
             $this->messages[] = 'JSON decode error: ' . json_last_error_msg();
+            $this->messages[] = 'Endpoint: ' . $url;
+            $this->messages[] = 'Response body starts with: ' . substr($responseBody, 0, 200);
+            return false;
         }
         if (JDEBUG) {
-            echo '<b>Start of details</b><br>';
-            var_dump($details);
-            echo '<br><b>End of details</b><br>';
-            echo $responseBody;
-            echo '<br>========<br>';
-            //           return;
-            return $details;
+            $this->messages[] = 'Decoded shared events response successfully';
         }
+        return $details;
     }
 
     private function getSubscribers($event_id, $restart = 'N') {
@@ -416,6 +422,115 @@ class EventsHelper {
         $sql .= 'WHERE c.id=' . $contact_id;
 //       $email = $contact_id;
         return $this->toolsHelper->getValue($sql);
+    }
+
+    /**
+     * May the current user choose the organiser on the front-end event form?
+     * Granted by the "Create events for another organiser" permission (Super Users always).
+     */
+    public function canChooseOrganiser() {
+        return Factory::getApplication()->getIdentity()->authorise('ra_events.organiser.choose', 'com_ra_events');
+    }
+
+    /**
+     * "Publish events" permission (Super Users always): the user's own new front-end
+     * events are published straight away, and they review (see, edit, publish) events
+     * that others have submitted.
+     */
+    public function canPublishDirectly() {
+        return Factory::getApplication()->getIdentity()->authorise('ra_events.event.publish', 'com_ra_events');
+    }
+
+    /**
+     * May the current user edit this event on the front end? Anyone with core.edit,
+     * the event's own organiser, or an Event manager who created it for someone else.
+     *
+     * @param   object  $event  Needs contact_id and created_by
+     */
+    public function canEditEvent($event) {
+        $user = Factory::getApplication()->getIdentity();
+        if ($user->id == 0) {
+            return false;
+        }
+        if ($user->authorise('core.edit', 'com_ra_events')) {
+            return true;
+        }
+        $ownContact = (int) $this->lookupContactid();
+        if ($ownContact > 0 && $ownContact == (int) $event->contact_id) {
+            return true;
+        }
+        if ((int) $event->state === 0 && $this->canPublishDirectly()) {
+            // Reviewers may tidy up a submitted event before publishing it
+            return true;
+        }
+        return $this->canChooseOrganiser() && (int) $event->created_by === (int) $user->id;
+    }
+
+    /**
+     * Email everyone with the "Publish events" permission that an event is waiting to be
+     * reviewed. Super Users are left out (they are allowed everything, so would get every
+     * one); the person who submitted it is left out too.
+     */
+    public function notifyReviewers($event_id) {
+        $db = Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class);
+        $groups = $db->setQuery('SELECT id FROM #__usergroups')->loadColumn();
+        $user_ids = [];
+        foreach ($groups as $group_id) {
+            if (\Joomla\CMS\Access\Access::checkGroup((int) $group_id, 'ra_events.event.publish', 'com_ra_events')
+                    && !\Joomla\CMS\Access\Access::checkGroup((int) $group_id, 'core.admin')) {
+                $user_ids = array_merge($user_ids, \Joomla\CMS\Access\Access::getUsersByGroup((int) $group_id));
+            }
+        }
+        $user_ids = array_diff(array_unique(array_map('intval', $user_ids)), [(int) Factory::getApplication()->getIdentity()->id]);
+        if (empty($user_ids)) {
+            return 0;
+        }
+
+        $sql = 'SELECT e.title, e.event_date, e.event_time, e.location, c.name AS organiser ';
+        $sql .= 'FROM #__ra_events AS e LEFT JOIN #__contact_details AS c ON c.id = e.contact_id ';
+        $sql .= 'WHERE e.id=' . (int) $event_id;
+        $event = $this->toolsHelper->getItem($sql);
+        if (is_null($event)) {
+            return 0;
+        }
+        $e = static function ($value) {
+            return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+        };
+        $link = \Joomla\CMS\Router\Route::link('site', 'index.php?option=com_ra_events&view=event&id=' . (int) $event_id,
+                false, \Joomla\CMS\Router\Route::TLS_IGNORE, true);
+        $subject = 'Event waiting to be published: ' . $event->title;
+        $body = '<p>A new event has been submitted and is waiting to be published.</p>';
+        $body .= 'Title <b>' . $e($event->title) . '</b><br>';
+        $body .= 'Date <b>' . $e(date('D j M Y', strtotime($event->event_date))) . '</b>';
+        $body .= ($event->event_time != '') ? ' at <b>' . $e($event->event_time) . '</b><br>' : '<br>';
+        if ($event->location != '') {
+            $body .= 'Location <b>' . $e($event->location) . '</b><br>';
+        }
+        $body .= 'Organiser <b>' . $e($event->organiser) . '</b><br>';
+        $body .= 'Submitted by <b>' . $e(Factory::getApplication()->getIdentity()->name) . '</b><br>';
+        $body .= '<p><a href="' . $e($link) . '">Open the event</a> (log in first), check it, ';
+        $body .= 'then use the Publish button to put it on the site.</p>';
+
+        $sql = 'SELECT email FROM #__users WHERE block=0 AND id IN (' . implode(',', $user_ids) . ')';
+        $sent = 0;
+        foreach ($db->setQuery($sql)->loadColumn() as $email) {
+            if ($this->toolsHelper->sendEmail($email, $email, $subject, $body)) {
+                $sent++;
+            }
+        }
+        return $sent;
+    }
+
+    /**
+     * A contact that can be an event's organiser: linked to a user with an RA profile
+     * (the same list the organiser picker offers)
+     */
+    public function isOrganiserContact($contact_id) {
+        $sql = 'SELECT COUNT(*) FROM #__contact_details AS c ';
+        $sql .= 'INNER JOIN #__ra_profiles AS p ON p.id = c.user_id ';
+        $sql .= 'INNER JOIN #__users AS u ON u.id = c.user_id ';
+        $sql .= 'WHERE c.id=' . (int) $contact_id;
+        return (int) $this->toolsHelper->getValue($sql) > 0;
     }
 
     public function lookupContactid() {
@@ -601,61 +716,6 @@ class EventsHelper {
         return true;
     }
 
-    public function showFirst($api_site_id, $events) {
-        echo '<h2>First Shared event</h2>';
-        $sql = 'SELECT * FROM #__ra_api_sites WHERE id=' . $api_site_id;
-
-        $site = $this->toolsHelper->getItem($sql);
-        $website = $site->url;
-        $target = '&id=';
-        ToolBarHelper::title('First Shared event for ' . $website);
-        // Accept either the raw JSON payload (with a data key) or the data array directly.
-        $payload = $events;
-        if (isset($events['data']) && is_array($events['data'])) {
-            $payload = $events['data'];
-        }
-
-        $count = is_array($payload) ? count($payload) : 0;
-        echo $count . ' events returned<br>';
-
-        if ($count === 0) {
-            echo 'No events to display<br>';
-        } else {
-            $event = $payload[0];
-            $eventId = isset($event['id']) ? $event['id'] : '';
-            $eventType = isset($event['type']) ? $event['type'] : '';
-            echo 'event id=' . $eventId . ', type=' . $eventType . '<br>';
-
-            $attributes = isset($event['attributes']) && is_array($event['attributes']) ? $event['attributes'] : array();
-
-            echo '<table class="table">';
-            echo '<tr><th>Field</th><th>Value</th></tr>';
-            $fieldCount = 0;
-            foreach ($attributes as $key => $val) {
-                $fieldCount++;
-                if (is_array($val) || is_object($val)) {
-                    $val = json_encode($val);
-                }
-                echo '<tr>';
-                echo '<td>' . htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8') . '</td>';
-                echo '<td>' . htmlspecialchars((string) $val, ENT_QUOTES, 'UTF-8') . '</td>';
-                echo '</tr>';
-            }
-            echo '</table>';
-            echo $fieldCount . ' fields<br>';
-
-            if (isset($attributes['contact_name'])) {
-                echo 'contact_id=' . $this->lookupContact($attributes['contact_name']) . '<br>';
-            }
-        }
-        $target = 'administrator/index.php?option=com_ra_tools&view=apisites';
-        echo $this->toolsHelper->backButton($target);
-        $target = 'administrator/index.php?option=com_ra_tools&task=apisites.refreshEvents&mode=1&id=' . $api_site_id;
-        echo $this->toolsHelper->buildButton($target, 'Show all');
-        $target = 'administrator/index.php?option=com_ra_tools&task=apisites.refreshEvents&mode=2&id=' . $api_site_id;
-        echo $this->toolsHelper->buildButton($target, 'Refresh', false, 'red');
-    }
-
     public function showShared($api_site_id, $events) {
 // Invoked from ApisitesController.refresh
         echo '<h2>List of Shared events</h2>';
@@ -674,12 +734,6 @@ class EventsHelper {
             $id = $events[$i]['id'];
             $toolsTable->add_item($id);
             $attributes = (object) $event['attributes'];
-            if (JDEBUG) {
-                if ($i == 1) {
-                    var_dump($attributes);
-                    echo '<br>';
-                }
-            }
             $toolsTable->add_item($attributes->state);
             $toolsTable->add_item($attributes->event_date);
             $toolsTable->add_item($attributes->title);
@@ -719,6 +773,13 @@ class EventsHelper {
 //           echo $i . ', id= ' . $events[$i]['id'] . '<br>';
             $attributes = (object) $event['attributes'];
             $contact_id = $this->lookupContact($attributes->contact_name);
+            $event_type = trim((string) ($attributes->event_type ?? $attributes->event_type_id ?? ''));
+            if ($event_type === '') {
+                $this->messages[] = 'Skipping event ' . $original_id . ': no event type was returned';
+                $i++;
+                continue;
+            }
+            $event_type_id = $this->getOrCreateSharedEventType($event_type);
             if ($attributes->state == '') {
                 echo "Record $original_id has blank state<br>";
                 $attributes->state = 0;
@@ -746,7 +807,7 @@ class EventsHelper {
                     ->set("event_date = " . $this->db->quote($attributes->event_date))
                     ->set("event_date_end = " . $event_date_end)
                     ->set("event_time = " . $this->db->quote($attributes->event_time))
-                    ->set("event_type_id = " . $this->db->quote($attributes->event_type_id))
+                    ->set("event_type_id = " . (int) $event_type_id)
                     ->set("title = " . $this->db->quote($attributes->title))
                     ->set("details = " . $this->db->quote($attributes->details))
                     ->set("reports = " . $this->db->quote($attributes->reports))
@@ -818,6 +879,25 @@ class EventsHelper {
         }
     }
 
+    private function getOrCreateSharedEventType($description) {
+        $query = $this->db->getQuery(true)
+                ->select($this->db->quoteName('id'))
+                ->from($this->db->quoteName('#__ra_event_types'))
+                ->where($this->db->quoteName('description') . ' = ' . $this->db->quote($description));
+        $this->db->setQuery($query);
+        $eventTypeId = (int) $this->db->loadResult();
+        if ($eventTypeId > 0) {
+            return $eventTypeId;
+        }
+
+        $query = $this->db->getQuery(true)
+                ->insert($this->db->quoteName('#__ra_event_types'))
+                ->columns($this->db->quoteName('description'))
+                ->values($this->db->quote($description));
+        $this->db->setQuery($query)->execute();
+        return (int) $this->db->insertid();
+    }
+
     public function today() {
 // Returns current date, formatted correctly
         $date = Factory::getDate('now', Factory::getConfig()->get('offset'));
@@ -832,9 +912,13 @@ class EventsHelper {
     }
 
     private function updateOutstanding($event_id, $value) {
-        $sql = 'UPDATE #__ra_events SET emails_outstanding=' . (int) $value;
+        $sql = 'UPDATE #__ra_events SET emails_outstanding=' . (int) $value . ' ';
         $sql .= 'WHERE id=' . (int) $event_id;
         return $this->toolsHelper->executeCommand($sql);
+    }
+
+    public function cancelSending($event_id) {
+        return $this->updateOutstanding($event_id, 0);
     }
 
 }
