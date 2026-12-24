@@ -1,10 +1,5 @@
 <?php
 /**
- * @version    2.4.4
- * @component  com_ra_events
- * @author     Charlie Bigley <webmaster@bigley.me.uk>
- * @copyright  2023 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 21/11/23 CB combine pagination and search in table footer
  * 11/12/23 CB delete button to add new
  * 20/11/24 CB use icons instead of image
@@ -16,6 +11,7 @@
  * 05/02/26 CB Allow Committee Meetings to be sorted by Date
  * 05/02/16 CB correction for remote attachments
  * 15/11/26 RH "Awaiting review" badge and Edit link after the title (view titleExtras())
+ * 24/12/16 CB correct display af attachments
  */ 
 // No direct access
 defined('_JEXEC') or die;
@@ -240,11 +236,11 @@ $target .= '&layout=' . $this->layout . '&id=';
                             $label = 'Y';
                         }
                         if (is_null($this->item->api_site_id)) {
-                            $target = Juri::Base();
+                            $target_attachment = Juri::Base();
                         } else {
-                            $target = $site->url . '/';
+                            $target_attachment = $site->url . '/';
                         }    
-                        echo $toolsHelper->buildLink($target . $this->attachment_folder . '/' . $item->attachments, $label, true);
+                        echo $toolsHelper->buildLink($target_attachment . $this->attachment_folder . '/' . $item->attachments, $label, true);
                     }
                     echo '</td>';
                     if ($this->show_group == 1) {

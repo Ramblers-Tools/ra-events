@@ -1,11 +1,6 @@
 <?php
 
 /**
- * @version    2.4.6
- * @component  com_ra_events
- * @author     Charlie Bigley <webmaster@bigley.me.uk>
- * @copyright  2023 Charlie Bigley
- * @license    GNU General Public License version 2 or later; see LICENSE.txt
  * 02/02/24 CB line break after Social / Location
  * 04/12/24 CB correct display of Location
  * 05/04/25 CB correct link to email, showBookings
@@ -17,6 +12,7 @@
  * 05/02/16 CB correction for remote attachments
  * 11/02/26 CB show message about site from which shared, if remote
  * 12/02/26 CB delete reference to non-existent field event_id, show group name
+ * 24/12/16 CB correct display af attachments
  */
 // No direct access
 defined('_JEXEC') or die;
