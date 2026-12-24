@@ -156,7 +156,6 @@ if ($this->event_type_id == 1) {
 } else {
     if ($this->item->contact_id > 0) {
         echo '<b>Contact</b> ' . $contact;
-     // echo $this->toolsHelper->buildLink($target_email . $this->item->id, ToolsHelper::envelopeIcon,false);  (after tools 3.5.7)
         echo str_replace("<a ", "<a rel=\"nofollow\" ", $this->toolsHelper->buildLink($target_email . $this->item->id, '<span class="icon-envelope" aria-hidden="true"></span>', false));   // a form, not a page for search engines
         echo '<br>';
     }
@@ -195,12 +194,12 @@ if (!$this->item->url == "") {
 if ($this->item->attachments != "") { 
     echo '<b>' . $this->item->attachment_description . '</b> '; 
     if (is_null($this->item->api_site_id)) { 
-        $target = Juri::Base(); 
+        $target_attachment = Juri::Base(); 
     } else {
-        $target = $site->url . '/';
+        $target_attachment = $site->url . '/';
     }
-    $target .= $this->attachment_folder . "/" . $this->item->attachments;
-    echo $this->toolsHelper->buildLink($target, $this->item->attachments, True);
+    $target_attachment .= $this->attachment_folder . "/" . $this->item->attachments;
+    echo $this->toolsHelper->buildLink($target_attachment, $this->item->attachments, True);
 }
 echo '<br>';
 
